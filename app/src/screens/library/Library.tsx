@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { listBooks, listNovels, tickChaptersBefore } from "../../library/db";
 import { syncNow, watchSync } from "../../sync/sync";
+import type { Check } from "../../library/updates";
 import { addBook, moveOldBooks, prepareBooks, refreshBookCovers } from "../../library/books";
 import { coverLink } from "../../library/covers";
 import { continueReading, listTiles, searchTiles, sortTiles, type Sort, type Tile } from "../../library/shelf";
@@ -15,7 +16,7 @@ type LibraryProps = {
   onReadNovel: (id: number) => void;
   onReadBook: (id: number) => void;
   found: number;
-  onCheck: () => Promise<unknown>;
+  onCheck: () => Promise<Check | undefined>; // undefined = a check was already running, so this one didn't
 };
 
 function progressText(read: number, total: number) {
@@ -63,6 +64,7 @@ function Library({ onReadNovel, onReadBook, found, onCheck }: LibraryProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [reload, setReload] = useState(0); // bumping it re-runs the effect below, so new covers show
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
 
   useEffect(() => {
     let links: string[] = [];
@@ -75,17 +77,20 @@ function Library({ onReadNovel, onReadBook, found, onCheck }: LibraryProps) {
   }, [found, reload]);
 
   // a sync in the background (another device's place, or Go on the sync bar) redraws the covers here too
-  useEffect(() => watchSync(() => setReload((n) => n + 1)), []);
+  // only when it took something: a Go/Stay question alone changes nothing here, and it fires every minute
+  useEffect(() => watchSync(({ take }) => take.length > 0 && setReload((n) => n + 1)), []);
 
   // Makes this device match your other one. The sync (which ticks the novels it moved) is instant, so the
   // tiles update straight away. Then the slow part, one trip to each novel's site for new chapters and its
   // cover, and those novels ticked again after, for any new chapters that came in below their place
   async function refresh() {
     setRefreshing(true);
+    setNote("");
     try {
       const took = await syncNow();
       setReload((n) => n + 1);
-      await onCheck();
+      // the check from opening Nyxa is still going, so this Refresh's own check (and its covers) didn't run
+      if (!(await onCheck())) setNote("Already checking for new chapters. Covers update on your next Refresh.");
       await tickChaptersBefore(took);
       await refreshBookCovers();
     } catch (err) {
@@ -196,6 +201,7 @@ function Library({ onReadNovel, onReadBook, found, onCheck }: LibraryProps) {
         {addButton}
       </div>
       {error && <p className="library-status">{error}</p>}
+      {note && <p className="library-status">{note}</p>}
 
       {reading.length > 0 && (
         <>

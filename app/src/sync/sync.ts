@@ -47,8 +47,10 @@ async function syncOnce(settings?: Settings) {
   if (file && take.length + ahead.length > 0) {
     for (const listener of listeners) listener({ take, ahead, device: file.device });
   }
-  // nothing here is newer than Drive's copy, so the every-minute syncs don't write the same file again
-  const same = file && !settings && novels.every((p) => (file.novels ?? []).some((f) => f.source === p.source && f.path === p.path && f.changedAt === p.changedAt));
+  // nothing here is newer than Drive's copy, so the every-minute syncs don't write the same file again.
+  // A Set makes it one lookup per novel instead of checking every novel against every other one
+  const known = new Set((file?.novels ?? []).map((f) => `${keyOf(f)} ${f.changedAt}`));
+  const same = file && !settings && novels.every((p) => known.has(`${keyOf(p)} ${p.changedAt}`));
   if (same) return take;
   await saveSyncFile({
     savedAt: Date.now(),
