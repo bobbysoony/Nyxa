@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
-import { listBooks, listNovels, tickChaptersBeforePlaces } from "../../library/db";
+import { listBooks, listNovels, tickChaptersBefore } from "../../library/db";
 import { syncNow, watchSync } from "../../sync/sync";
 import { addBook, moveOldBooks, prepareBooks, refreshBookCovers } from "../../library/books";
 import { coverLink } from "../../library/covers";
@@ -77,17 +77,16 @@ function Library({ onReadNovel, onReadBook, found, onCheck }: LibraryProps) {
   // a sync in the background (another device's place, or Go on the sync bar) redraws the covers here too
   useEffect(() => watchSync(() => setReload((n) => n + 1)), []);
 
-  // Makes this device match your other one. The sync and read ticks are instant, so the tiles update
-  // straight away. Then the slow part, one trip to each novel's site for new chapters and its cover,
-  // and the ticks again after, for any new chapters that came in below your place
+  // Makes this device match your other one. The sync (which ticks the novels it moved) is instant, so the
+  // tiles update straight away. Then the slow part, one trip to each novel's site for new chapters and its
+  // cover, and those novels ticked again after, for any new chapters that came in below their place
   async function refresh() {
     setRefreshing(true);
     try {
-      await syncNow();
-      await tickChaptersBeforePlaces();
+      const took = await syncNow();
       setReload((n) => n + 1);
       await onCheck();
-      await tickChaptersBeforePlaces();
+      await tickChaptersBefore(took);
       await refreshBookCovers();
     } catch (err) {
       console.error(err);

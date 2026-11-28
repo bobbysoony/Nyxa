@@ -53,6 +53,12 @@ describe("mergePlaces", () => {
     expect(file.map((p) => p.chapter)).toEqual([10]);
   });
 
+  it("the same place on both keeps Drive's copy, so it still names the device that moved it", () => {
+    const mine = { ...place("a", 10, 200), device: "your computer (PC)" };
+    const theirs = { ...place("a", 10, 200), device: "your phone" };
+    expect(mergePlaces([mine], [theirs]).file.map((p) => p.device)).toEqual(["your phone"]);
+  });
+
   it("keeps novels only the other device has, and adds ones only this device has", () => {
     const { take, file } = mergePlaces([place("mine", 5, 1)], [place("theirs", 7, 1)]);
     expect(take).toEqual([]);

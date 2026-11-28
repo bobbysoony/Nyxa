@@ -8,9 +8,10 @@ export type NovelPlace = {
   paragraph: number;
   list: string;
   changedAt: number;
+  device?: string; // the device that moved it there. Missing in files saved before 26d's fixes
 };
 
-export const keyOf =(place: NovelPlace) => `${place.source} ${place.path}`;
+export const keyOf = (place: NovelPlace) => `${place.source} ${place.path}`;
 
 // Is a further along than b? Chapter first, then paragraph
 function further(a: NovelPlace, b: NovelPlace) {
@@ -37,7 +38,8 @@ export function mergePlaces(mine: NovelPlace[], theirs: NovelPlace[], keepMine =
     else if (other && other.changedAt < place.changedAt && further(other, place) && !keepMine.has(keyOf(place))) {
       if (place.changedAt - other.changedAt < SWITCH_GAP) take.push(other);
       else ahead.push(other);
-    } else file.set(keyOf(place), place);
+    } else if (other?.changedAt !== place.changedAt) file.set(keyOf(place), place);
+    // the same place on both: Drive's copy stays, so it keeps the name of the device that really moved it
   }
   return { take, ahead, file: [...file.values()] };
 }

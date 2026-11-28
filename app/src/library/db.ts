@@ -209,15 +209,17 @@ export async function setChapterRead(novelId: number, number: number, read: bool
   if (read && result.rowsAffected > 0) await moveIfFinished(novelId);
 }
 
-// Every chapter before a novel's place counts as read, the same as the Reader ticks them as you go.
-// Read ticks aren't in the sync file, so after a place comes in from another device this makes the
-// library's "12 / 300" match there too. Only adds ticks, never takes one away
-export async function tickChaptersBeforePlaces() {
+// Read ticks aren't in the sync file, so when places come in from another device, every chapter before
+// each one counts as read, the same as the Reader ticks them as you go. That makes the library's "12 / 300"
+// match there. Only these novels, so a chapter you unticked on purpose somewhere else stays unticked.
+// markReadBefore also moves a novel you finished on the other device to Completed
+export async function tickChaptersBefore(places: NovelPlace[]) {
   const db = await getDb();
-  await db.execute(
-    `UPDATE chapters SET read = 1
-     WHERE read = 0 AND number < (SELECT last_chapter FROM novels WHERE novels.id = chapters.novel_id)`,
-  );
+  for (const place of places) {
+    if (place.chapter === null) continue;
+    const rows = await db.select<{ id: number }[]>("SELECT id FROM novels WHERE source = $1 AND path = $2", [place.source, place.path]);
+    if (rows[0]) await markReadBefore(rows[0].id, place.chapter);
+  }
 }
 
 export async function markReadBefore(novelId: number, number: number) {

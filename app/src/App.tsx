@@ -138,7 +138,7 @@ function App() {
     go({ ...reader, bookId: id });
   }
 
-  if (!settings) return <p>Loadingâ€¦</p>;
+  if (!settings) return <p>Loading…</p>;
 
   return (
     <div className="app">

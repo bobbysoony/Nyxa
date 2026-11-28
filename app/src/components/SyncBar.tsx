@@ -13,13 +13,14 @@ function SyncBar() {
 
   useEffect(
     () =>
+      // place.device is the device that moved it. device (whoever saved the file last) is for older files without one
       watchSync(({ take, ahead, device }) => {
         if (take.length > 0) {
           const what = take.length === 1 ? "your place in 1 novel" : `your places in ${take.length} novels`;
-          setMessage(`Synced ${what} from ${device}`);
+          setMessage(`Synced ${what} from ${take[0].device ?? device}`);
         }
         // one at a time, the next sync asks about the next one
-        if (ahead.length > 0) setQuestion({ place: ahead[0], device });
+        if (ahead.length > 0) setQuestion({ place: ahead[0], device: ahead[0].device ?? device });
       }),
     [],
   );
