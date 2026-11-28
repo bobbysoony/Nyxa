@@ -1,6 +1,5 @@
 import { BaseDirectory, exists, mkdir, readDir, readFile, remove, writeFile } from "@tauri-apps/plugin-fs";
 import { load } from "@tauri-apps/plugin-store";
-import { makeBook } from "../../foliate-js/view.js";
 import type { FoliateBook } from "../foliate";
 import { getTitle } from "./getTitle";
 import { bookKey, fingerprint, type Bytes } from "./bookKey";
@@ -9,8 +8,13 @@ import { getBook, getBookByKey, listBooks, saveBook, saveBookChapters, saveBookP
 
 const appData = { baseDir: BaseDirectory.AppData };
 
+async function parseEpub(bytes: Bytes) {
+  const { makeBook } = await import("../../foliate-js/view.js");
+  return (await makeBook(new File([bytes], "book.epub"))) as FoliateBook;
+}
+
 async function readBook(bytes: Bytes) {
-  const book = (await makeBook(new File([bytes], "book.epub"))) as FoliateBook;
+  const book = await parseEpub(bytes);
   const key = await bookKey(book, bytes);
   return { book, key, title: getTitle(book.metadata?.title) || "Untitled" };
 }
@@ -41,7 +45,7 @@ export async function addBook(bytes: Bytes) {
 export async function loadBook(id: number) {
   const row = await getBook(id);
   if (!row || !(await exists(row.file, appData))) return null;
-  const { book } = await readBook(await readFile(row.file, appData));
+  const book = await parseEpub(await readFile(row.file, appData));
   return { row, book };
 }
 

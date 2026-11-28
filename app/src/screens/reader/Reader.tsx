@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { load } from "@tauri-apps/plugin-store";
 import { syncNow, watchSync } from "../../sync/sync";
 import "../../../foliate-js/view.js";
@@ -109,12 +109,18 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     start();
   }, []);
 
+  // Stop layout observers while their chapter frames are still attached.
+  useLayoutEffect(() => () => {
+    viewRef.current?.close();
+    viewRef.current = null;
+  }, []);
+
   // A sync brought in a newer place for the novel that's open (you read on, on another device), so go there
   useEffect(
     () =>
       watchSync(async ({ take }) => {
         const open = novelRef.current;
-        if (!open) return;
+        if (!open || !take.length) return;
         const novel = await getNovel(open.novelId);
         const place = take.find((p) => p.source === novel?.source && p.path === novel?.path);
         if (place?.chapter != null) viewRef.current?.goTo(positionHref(place.chapter, place.paragraph));
@@ -287,7 +293,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
   // Writes the chapter name in the page's top margin and how far you are in the bottom one.
   // foliate empties these spots every time it lays the page out again.
   // A relocate always comes after that, so filling them on every relocate keeps them full.
-  function fillFrame(view: FoliateView, detail: RelocateDetail) {
+  function fillFrame(view: FoliateView, detail: RelocateDetail, words: number) {
     const { heads, feet } = view.renderer;
     if (!heads || !feet) return; // Scroll mode has no top and bottom margins, so there's no frame
 
@@ -295,7 +301,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     const place = novel?.places[detail.section?.current ?? 0] ?? "";
     const progress = `${Math.round((detail.fraction ?? 0) * 100)}%`;
     const { showTimeLeft, wordsPerMinute } = settingsRef.current;
-    const left = showTimeLeft ? timeLeft(wordsLeft(detail.range), wordsPerMinute) : "";
+    const left = showTimeLeft ? timeLeft(words, wordsPerMinute) : "";
 
     // With two columns there are two spots, and the text goes in the right one
     heads[heads.length - 1].textContent = detail.tocItem?.label ?? "";
@@ -304,20 +310,24 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
   }
 
   async function openBook(book: File | FoliateBook, position?: string) {
+    const container = containerRef.current;
+    if (!container) return;
     setDownloaded(null); // EPUB files have no download count
     setLoading(true);
+    viewRef.current?.close();
     viewRef.current?.remove();
 
     const view = document.createElement("foliate-view");
-    containerRef.current?.append(view);
+    container.append(view);
     viewRef.current = view;
 
     view.addEventListener("relocate", (e) => {
       setLoading(false); // the first relocate means the words are on the page
-      fillFrame(view, e.detail);
+      const remaining = wordsLeft(e.detail.range);
+      fillFrame(view, e.detail, remaining);
       setChapter(e.detail.tocItem?.label ?? "");
       setProgress(Math.round((e.detail.fraction ?? 0) * 100));
-      setWords(wordsLeft(e.detail.range));
+      setWords(remaining);
 
       const novel = novelRef.current;
       if (novel) {
@@ -347,9 +357,11 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
       applyMyFixes(doc);
       // some EPUBs only put the chapter name in Contents, so show it at the top. An attribute, not a new tag,
       // so saved places that count the page's tags still point at the same spot
-      const name = chapterName(view.book, e.detail.index);
-      const firstParagraph = [...doc.body.querySelectorAll("p")].find((p) => tidy(p.textContent ?? "") !== "")?.textContent ?? "";
-      if (!doc.body.querySelector("h1, h2, h3, h4, h5, h6") && !hasTitleAlready(firstParagraph, name)) doc.body.dataset.title = name;
+      if (!doc.body.querySelector("h1, h2, h3, h4, h5, h6")) {
+        const name = chapterName(view.book, e.detail.index);
+        const firstParagraph = [...doc.body.querySelectorAll("p")].find((p) => tidy(p.textContent ?? "") !== "")?.textContent ?? "";
+        if (!hasTitleAlready(firstParagraph, name)) doc.body.dataset.title = name;
+      }
       doc.addEventListener("keydown", handleKey);
       doc.addEventListener("click", (ev) => handleBookClick(ev, doc));
       doc.addEventListener("selectionchange", () => {
@@ -359,6 +371,10 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     });
 
     await view.open(book);
+    if (viewRef.current !== view) {
+      view.close();
+      return;
+    }
     // Same two levels Contents shows, so an EPUB chapter's number is its place in this list.
     tocHrefsRef.current = tocHrefs(view.book);
     applySettings();
@@ -366,7 +382,9 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
 
     if (position) {
       // A place saved in another version of this book may not fit this one: start at the top.
-      await view.init({ lastLocation: position }).catch(() => view.init({ showTextStart: true }));
+      await view.init({ lastLocation: position }).catch(() => {
+        if (viewRef.current === view) return view.init({ showTextStart: true });
+      });
     } else {
       await view.init({ showTextStart: true });
     }

@@ -1,8 +1,7 @@
 import "./App.css";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { load } from "@tauri-apps/plugin-store";
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
-import Reader from "./screens/reader/Reader";
 import Browse from "./screens/browse/Browse";
 import Library from "./screens/library/Library";
 import { defaultSettings, Settings, getTheme } from "./settings";
@@ -17,7 +16,7 @@ import SyncBar from "./components/SyncBar";
 import AccountMenu from "./components/AccountMenu";
 import { retryFailed, startWaiting } from "./library/download";
 import { syncNow } from "./sync/sync";
-import "./App.css";
+const Reader = lazy(() => import("./screens/reader/Reader"));
 
 function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -159,13 +158,15 @@ function App() {
       {import.meta.env.DEV && <Fps />}
       {place.screen === "library" && <Library onReadNovel={readNovel} onReadBook={readBook} check={check} onCheck={() => checkForUpdates(setCheck, true)} />}
       {place.screen === "reader" && (
-        <Reader
-          settings={settings}
-          onSettingsChange={changeSettings}
-          novelId={place.novelId}
-          bookId={place.bookId}
-          onShowNovel={(id) => go({ ...browse, novelId: id })}
-        />
+        <Suspense fallback={<p>Opening reader…</p>}>
+          <Reader
+            settings={settings}
+            onSettingsChange={changeSettings}
+            novelId={place.novelId}
+            bookId={place.bookId}
+            onShowNovel={(id) => go({ ...browse, novelId: id })}
+          />
+        </Suspense>
       )}
       {/* The key starts Browse fresh when the novel changes, e.g. Back from a novel page to plain Browse. */}
       {place.screen === "browse" && <Browse key={place.novelId ?? "all"} onRead={readNovel} novelId={place.novelId} />}

@@ -49,6 +49,7 @@ export interface FoliateView extends HTMLElement {
     heads: HTMLElement[] | null;
     feet: HTMLElement[] | null;
   };
+  close(): void;
   open(book: File | FoliateBook): Promise<void>;
   init(options: { lastLocation?: string; showTextStart?: boolean }): Promise<void>;
   goTo(target: string | number): Promise<unknown>;

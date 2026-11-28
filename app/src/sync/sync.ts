@@ -7,8 +7,6 @@ import { keyOf, mergePlaces, type NovelPlace } from "./places";
 import { deviceName } from "./device";
 
 let running: Promise<NovelPlace[]> | null = null;
-// false when the last sync stopped early because nobody's signed in, so that doesn't count as "synced"
-let signedIn = false;
 
 // What a sync brought in from another device: the places it took, the ones further along that need
 // a Go or Stay (see mergePlaces), and which device saved the file (each place also says which device moved it)
@@ -26,7 +24,6 @@ export function watchSync(listener: (synced: Synced) => void) {
   };
 }
 
-// Gets the file, takes anything newer from it, and puts the merged file back.
 // How the last sync went, for the account menu and the sync bar. failures counts the ones in a row,
 // so one hiccup doesn't warn you but sync quietly not working for minutes does
 export type SyncStatus = { at: number | null; error: string; failures: number };
@@ -46,7 +43,7 @@ function setStatus(next: SyncStatus) {
 }
 
 function syncError(err: unknown) {
-  if (!navigator.onLine) return "No internet";
+  if (navigator.onLine === false) return "No internet";
   return err instanceof SignInError ? err.message : "Couldn't reach your Google Drive";
 }
 
@@ -54,13 +51,17 @@ function syncError(err: unknown) {
 // Hands back the places it took from your other device
 export function syncNow(settings?: Settings): Promise<NovelPlace[]> {
   // A background sync carries no settings, so Save to Drive waits for it, then does its own
-  if (settings && running) return running.then(() => syncNow(settings));
+  if (settings && running) {
+    const save = () => syncNow(settings);
+    return running.then(save, save);
+  }
   // If a sync is already going, wait for that one. Two at once could both make a file
   return (running ??= syncOnce(settings)
     .then(
       (take) => {
-        if (signedIn) setStatus({ at: Date.now(), error: "", failures: 0 });
-        return take;
+        if (take !== null) setStatus({ at: Date.now(), error: "", failures: 0 });
+        else if (status.at || status.failures) setStatus({ at: null, error: "", failures: 0 });
+        return take ?? [];
       },
       (err) => {
         setStatus({ ...status, error: syncError(err), failures: status.failures + 1 });
@@ -71,30 +72,29 @@ export function syncNow(settings?: Settings): Promise<NovelPlace[]> {
 }
 
 async function syncOnce(settings?: Settings) {
-  signedIn = googleReady && (await restoreSignIn()) !== null;
-  if (!signedIn) return []; // not signed in, nothing to sync
+  if (!googleReady || !(await restoreSignIn())) {
+    if (settings) throw new SignInError("Sign in to Google before saving to Drive.");
+    return null;
+  }
   const file = await loadSyncFile();
   const keep = new Set(keepMine); // only the Stays made before this sync started count as done after it
   // each of this device's places says it came from here, so with 3 devices the bar names the one that moved it
   const me = await deviceName();
   const mine = (await listNovelPlaces()).map((place) => ({ ...place, device: me }));
-  const { take, ahead, file: novels } = mergePlaces(mine, file?.novels ?? [], keep);
+  const { take, ahead, changed, file: novels } = mergePlaces(mine, file?.novels ?? [], keep);
   for (const place of take) await takeNovelPlace(place);
-  await tickChaptersBefore(take);
-  if (file && take.length + ahead.length > 0) {
+  if (take.length) await tickChaptersBefore(take);
+  if (file) {
     for (const listener of listeners) listener({ take, ahead, device: file.device });
   }
-  // nothing here is newer than Drive's copy, so the every-minute syncs don't write the same file again.
-  // A Set makes it one lookup per novel instead of checking every novel against every other one
-  const known = new Set((file?.novels ?? []).map((f) => `${keyOf(f)} ${f.changedAt}`));
-  const same = file && !settings && novels.every((p) => known.has(`${keyOf(p)} ${p.changedAt}`));
-  if (same) return take;
-  await saveSyncFile({
-    savedAt: Date.now(),
-    device: me,
-    settings: settings ?? file?.settings ?? (await savedSettings()),
-    novels,
-  });
+  if (!file || settings || changed) {
+    await saveSyncFile({
+      savedAt: Date.now(),
+      device: me,
+      settings: settings ?? file?.settings ?? (await savedSettings()),
+      novels,
+    });
+  }
   for (const key of keep) keepMine.delete(key);
   return take;
 }

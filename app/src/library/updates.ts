@@ -1,6 +1,6 @@
 import { sources } from "../sources";
 import type { ChapterItem } from "../sources/types";
-import { getChapters, listNovels, moveIfFinished, saveChapterList, saveNovelStatus, setBackFromHiatus } from "./db";
+import { chapterPaths, novelsForUpdate, moveIfFinished, saveChapterList, saveNovelStatus, setBackFromHiatus } from "./db";
 import { cameOffHiatus, toStatus } from "./status";
 import { toList } from "./lists";
 import { queueChapters, sleep } from "./download";
@@ -10,7 +10,11 @@ import { downloadCover } from "./covers";
 // A chapter is known by its path, because names can change ("Chapter 12" → "Chapter 12: The Spire").
 export function newChapters(known: string[], fetched: ChapterItem[]) {
   const have = new Set(known);
-  return fetched.filter((chapter) => !have.has(chapter.path));
+  return fetched.filter((chapter) => {
+    if (have.has(chapter.path)) return false;
+    have.add(chapter.path);
+    return true;
+  });
 }
 
 export type Check = { done: number; total: number; found: number; failed: number };
@@ -24,7 +28,7 @@ export async function checkForUpdates(onProgress: (check: Check) => void, covers
   if (running) return; // already checking (React runs effects twice in development)
   running = true;
   try {
-    const novels = await listNovels();
+    const novels = await novelsForUpdate();
     const check: Check = { done: 0, total: novels.length, found: 0, failed: 0 };
     onProgress({ ...check });
     for (const novel of novels) {
@@ -34,16 +38,17 @@ export async function checkForUpdates(onProgress: (check: Check) => void, covers
         const site = await source.parseNovel(novel.path);
         // a cover that won't download shouldn't count as a failed check, the chapters are what matter
         if (covers && site.cover) await downloadCover(`novel-${novel.id}`, site.cover).catch(console.error);
-        const chapters = await getChapters(novel.id);
+        const chapters = await chapterPaths(novel.id);
         const found = newChapters(chapters.map((c) => c.path), site.chapters ?? []);
         // New chapters go after the last one Nyxa has.
-        await saveChapterList(novel.id, found, chapters.length + 1, Date.now());
+        const lastNumber = chapters[chapters.length - 1]?.number ?? 0;
+        if (found.length) await saveChapterList(novel.id, found, lastNumber + 1, Date.now());
         check.found += found.length;
         // the site might say the series has finished since last time
         const status = toStatus(site.status);
         const before = toStatus(novel.status);
         // unknown would overwrite what we knew (like hiatus) and hide the change when the site comes back
-        if (status !== "unknown") await saveNovelStatus(novel.id, status);
+        if (status !== "unknown" && status !== before) await saveNovelStatus(novel.id, status);
         // only when it changes, so a novel you moved back to Reading yourself stays there
         if ((status === "completed" || status === "hiatus") && status !== before) await moveIfFinished(novel.id);
         if (cameOffHiatus(before, status, toList(novel.list))) await setBackFromHiatus(novel.id, true);
@@ -55,7 +60,7 @@ export async function checkForUpdates(onProgress: (check: Check) => void, covers
       }
       check.done++;
       onProgress({ ...check });
-      await sleep(500);
+      if (check.done < check.total) await sleep(500);
     }
     return check;
   } finally {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { sources } from "../../sources";
 import type { NovelItem, SourceNovel } from "../../sources/types";
 import { queueChapters } from "../../library/download";
@@ -34,56 +34,70 @@ function Browse({ onRead, novelId }: BrowseProps) {
   const [chapterHtml, setChapterHtml] = useState("");
   const [status, setStatus] = useState(source ? "" : "No sources on this computer");
   const [library, setLibrary] = useState<LibraryRow[]>([]);
-  const [libraryId, setLibraryId] = useState<number | null>(null);
+  const [selection, setSelection] = useState<{ sourceId?: string; savedId?: number }>({});
   const [showAuto, setShowAuto] = useState(false);
   const [showRead, setShowRead] = useState(false);
 
+  const request = useRef(0);
+  const libraryRow = library.find((row) => selection.savedId !== undefined
+    ? row.id === selection.savedId
+    : row.source === selection.sourceId && row.path === novel?.path);
+  const libraryId = libraryRow?.id;
+  const novelSource = sources.find((s) => s.id === selection.sourceId);
+
   useEffect(() => {
+    const initial = request.current;
+    let active = true;
     listNovels().then((rows) => {
+      if (!active) return;
       setLibrary(rows);
-      const row = rows.find((r) => r.id === novelId);
-      if (row) openNovel(row, rows);
+      const saved = rows.find((row) => row.id === novelId);
+      if (saved && request.current === initial) openNovel(saved, saved);
     });
-  }, []);
+    return () => {
+      active = false;
+      request.current++;
+    };
+  }, [novelId]);
 
-  async function search() {
-    setStatus("Searching…");
+  async function findNovels(latest?: boolean) {
+    if (!source) return;
+    const current = ++request.current;
+    setStatus(latest === undefined ? "Searching…" : latest ? "Loading latest novels…" : "Loading popular novels…");
     setNovel(null);
-    try {
-      const found = await source.searchNovels(query, 1);
-      setResults(found);
-      setStatus(`${found.length} found`);
-    } catch (err) {
-      setStatus(`Search failed: ${err}`);
-    }
-  }
-
-  async function showNovels(latest: boolean) {
-    setStatus(latest ? "Loading latest novels…" : "Loading popular novels…");
-    setNovel(null);
-    try {
-      const found = await source.popularNovels(1, { showLatestNovels: latest });
-      setResults(found);
-      setStatus(`${found.length} found`);
-    } catch (err) {
-      setStatus(`Search failed: ${err}`);
-    }
-  }
-
-  // `rows` is for the first load, before the `library` state has caught up.
-  async function openNovel(item: NovelItem, rows = library) {
-    setStatus(`Opening ${item.name}…`);
     setChapterHtml("");
-    const saved = rows.find((row) => row.source === source.id && row.path === item.path);
-    setLibraryId(saved?.id ?? null);
     try {
-      const details = await source.parseNovel(item.path);
+      const found = latest === undefined
+        ? await source.searchNovels(query, 1)
+        : await source.popularNovels(1, { showLatestNovels: latest });
+      if (request.current !== current) return;
+      setResults(found);
+      setStatus(`${found.length} found`);
+    } catch (err) {
+      if (request.current === current) setStatus(`Search failed: ${err}`);
+    }
+  }
+
+  // `saved` is passed in on the first load, before the `library` state has caught up.
+  async function openNovel(item: NovelItem, saved =library.find((row) => row.source === source?.id && row.path === item.path)) {
+    const current = ++request.current;
+    const provider = saved ? sources.find((s) => s.id === saved.source) : source;
+    setStatus(`Opening ${item.name}…`);
+    setNovel(null);
+    setChapterHtml("");
+    setSelection({ sourceId: saved?.source ?? source?.id, savedId: saved?.id });
+    try {
+      if (!provider) throw new Error("Source unavailable");
+      const details = await provider.parseNovel(item.path);
+      if (request.current !== current) return;
       setNovel(details);
       setStatus("");
     } catch (err) {
+      if (request.current !== current) return;
       if (!saved) return setStatus(`Couldn't open it: ${err}`);
       // Offline, but it's in your library: show what Nyxa saved instead.
       const chapters = await getChapters(saved.id);
+      if (request.current !== current) return;
       setNovel({
         name: saved.name,
         path: saved.path,
@@ -92,21 +106,24 @@ function Browse({ onRead, novelId }: BrowseProps) {
         status: saved.status,
         chapters: chapters.map((chapter) => ({ name: chapter.name, path: chapter.path })),
       });
-      setStatus("Couldn't reach the site, so this is what Nyxa has saved.");
+      setStatus(provider ? "Couldn't reach the site, so this is what Nyxa has saved." : "Source unavailable. Showing the saved chapter list.");
     }
   }
 
   async function previewChapter(path: string) {
+    if (!novelSource) return;
+    const current = ++request.current;
     setStatus("Loading chapter…");
     try {
-      setChapterHtml(await source.parseChapter(path));
+      const html = await novelSource.parseChapter(path);
+      if (request.current !== current) return;
+      setChapterHtml(html);
       setStatus("");
     } catch (err) {
-      setStatus(`Couldn't load the chapter: ${err}`);
+      if (request.current === current) setStatus(`Couldn't load the chapter: ${err}`);
     }
   }
 
-  const libraryRow = library.find((row) => row.id === libraryId);
   const allRead = libraryRow?.unread === 0;
   const seriesStatus = statusLabel(toStatus(novel?.status));
 
@@ -136,16 +153,17 @@ function Browse({ onRead, novelId }: BrowseProps) {
   async function addToLibrary() {
     // already saved: saving again would line chapters up by number and could put saved text under the wrong chapter
     // new chapters come in through the update check instead
-    if (!novel || libraryId) return;
+    if (!novel || libraryId || !novelSource) return;
+    const current = request.current;
     setStatus("Saving…");
     try {
-      const id = await saveNovel(source.id, novel);
+      const id = await saveNovel(novelSource.id, novel);
       if (novel.cover) downloadCover(`novel-${id}`, novel.cover).catch(console.error);
-      setLibraryId(id);
       setLibrary(await listNovels());
+      if (current !== request.current) return;
       setStatus(`Saved with ${novel.chapters?.length ?? 0} chapters`);
     } catch (err) {
-      setStatus(`Couldn't save it: ${err}`);
+      if (current === request.current) setStatus(`Couldn't save it: ${err}`);
     }
   }
 
@@ -158,9 +176,9 @@ function Browse({ onRead, novelId }: BrowseProps) {
     <div className="browse">
       <div className="browse-bar">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for a novel" />
-        <button onClick={search} disabled={!source}>Search</button>
-        <button onClick={() => showNovels(false)} disabled={!source}>Popular</button>
-        <button onClick={() => showNovels(true)} disabled={!source}>Latest</button>
+        <button onClick={() => findNovels()} disabled={!source}>Search</button>
+        <button onClick={() => findNovels(false)} disabled={!source}>Popular</button>
+        <button onClick={() => findNovels(true)} disabled={!source}>Latest</button>
       </div>
       <p className="browse-status">{status}</p>
 
@@ -194,7 +212,12 @@ function Browse({ onRead, novelId }: BrowseProps) {
 
       {novel && (
         <div className="novel-page">
-          <button onClick={() => setNovel(null)}>◀ Results</button>
+          <button onClick={() => {
+            request.current++;
+            setNovel(null);
+            setChapterHtml("");
+            setStatus("");
+          }}>◀ Results</button>
           <h2>
             {novel.name} {allRead && <span className="read-badge">Read</span>}
           </h2>
@@ -203,7 +226,7 @@ function Browse({ onRead, novelId }: BrowseProps) {
           <p>
             {novel.chapters?.length ?? 0} chapters{seriesStatus && ` · ${seriesStatus}`}
           </p>
-          <button onClick={addToLibrary} disabled={libraryId !== null}>{libraryId ? "In your library ✓" : "Add to library"}</button>
+          <button onClick={addToLibrary} disabled={libraryId !== undefined}>{libraryId ? "In your library ✓" : "Add to library"}</button>
           {libraryId && (
             <div className="download">
               <button onClick={() => onRead(libraryId)}>📖 Read</button>
@@ -234,7 +257,7 @@ function Browse({ onRead, novelId }: BrowseProps) {
           <ol className="novel-chapters">
             {novel.chapters?.slice(0, 20).map((ch) => (
               <li key={ch.path}>
-                <button onClick={() => previewChapter(ch.path)}>{ch.name}</button>
+                <button disabled={!novelSource} onClick={() => previewChapter(ch.path)}>{ch.name}</button>
               </li>
             ))}
           </ol>

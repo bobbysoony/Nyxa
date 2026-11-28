@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
-import { listBooks, listNovels, tickChaptersBefore } from "../../library/db";
+import { listBooks, listNovels } from "../../library/db";
 import { syncNow, watchSync } from "../../sync/sync";
 import type { Check } from "../../library/updates";
 import { addBook, moveOldBooks, prepareBooks, refreshBookCovers } from "../../library/books";
@@ -68,15 +68,49 @@ function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
   // the check counts novels as it goes, so a long Refresh shows how far along it is
   const checking = check !== null && check.done < check.total;
 
+  const found = check?.found ?? 0;
+  const displayedCovers = useRef<string[]>([]);
+
+  useEffect(() => () => {
+    displayedCovers.current.forEach((link) => URL.revokeObjectURL(link));
+    displayedCovers.current = [];
+  }, []);
+
   useEffect(() => {
+    let active = true;
     let links: string[] = [];
-    loadTiles().then((loaded) => {
-      links = loaded.flatMap((tile) => (tile.cover ? [tile.cover] : []));
-      setTiles(loaded);
+    function releaseCovers() {
+      for (const link of links.splice(0)) URL.revokeObjectURL(link);
+    }
+    async function load() {
+      const loaded = await loadTiles();
+      for (const tile of loaded) {
+        if (!active) return;
+        const cover = await coverLink(tile.name);
+        if (!active) {
+          if (cover) URL.revokeObjectURL(cover);
+          return;
+        }
+        tile.cover = cover;
+        if (cover) links.push(cover);
+      }
+      if (active) {
+        displayedCovers.current.forEach((link) => URL.revokeObjectURL(link));
+        displayedCovers.current = links;
+        links = [];
+        setTiles(loaded);
+      }
+    }
+    load().catch((err) => {
+      releaseCovers();
+      if (active) setError("Couldn't load your library.");
+      console.error(err);
     });
-    // blob: links hold the picture in memory until they're revoked, so free them when you leave.
-    return () => links.forEach((link) => URL.revokeObjectURL(link));
-  }, [check?.found, reload]);
+    return () => {
+      active = false;
+      releaseCovers();
+    };
+  }, [found, reload]);
 
   // a sync in the background (another device's place, or Go on the sync bar) redraws the covers here too
   // only when it took something: a Go/Stay question alone changes nothing here, and it fires every minute
@@ -84,22 +118,28 @@ function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
 
   // Makes this device match your other one. The sync (which ticks the novels it moved) is instant, so the
   // tiles update straight away. Then the slow part, one trip to each novel's site for new chapters and its
-  // cover, and those novels ticked again after, for any new chapters that came in below their place
+  // cover. New chapters below your place come in already ticked (saveChapterList)
   async function refresh() {
     setRefreshing(true);
     setNote("");
+    setError("");
     try {
-      const took = await syncNow();
-      setReload((n) => n + 1);
-      // the check from opening Nyxa is still going, so this Refresh's own check (and its covers) didn't run
-      if (!(await onCheck())) setNote("Already checking for new chapters. Covers update on your next Refresh.");
-      await tickChaptersBefore(took);
+      // Drive and the chapter sources can fail independently.
+      await syncNow().catch((err) => {
+        setError("Couldn't sync your reading place with Drive.");
+        console.error(err);
+      });
+      const result = await onCheck();
+      if (!result) setNote("Already checking for new chapters. Novel covers update on your next Refresh.");
+      else if (result.failed) setNote(`Couldn't check ${result.failed} of ${result.total} novels.`);
       await refreshBookCovers();
     } catch (err) {
+      setNote("Couldn't finish refreshing your library.");
       console.error(err);
+    } finally {
+      setRefreshing(false);
+      setReload((n) => n + 1);
     }
-    setRefreshing(false);
-    setReload((n) => n + 1);
   }
 
   // Moved here from the reader, opening a file isn't something you do while reading
@@ -126,7 +166,7 @@ function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
       tiles.push({
         name,
         title: novel.name,
-        cover: await coverLink(name),
+        cover: null,
         finished: novel.total > 0 && novel.unread === 0,
         progress: progressText(novel.total - novel.unread, novel.total),
         fresh: novel.fresh,
@@ -141,7 +181,7 @@ function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
       tiles.push({
         name,
         title: book.title,
-        cover: await coverLink(name),
+        cover: null,
         finished: book.chapters > 0 && ticks.length >= book.chapters,
         progress: progressText(ticks.length, book.chapters),
         fresh: 0,
@@ -153,7 +193,7 @@ function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
     return tiles;
   }
 
-  if (!tiles) return <p className="library-status">Loading your library…</p>;
+  if (!tiles) return <p className="library-status">{error || "Loading your library…"}</p>;
   if (!tiles.length) {
     return (
       <div className="library-status">

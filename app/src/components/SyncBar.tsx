@@ -31,10 +31,11 @@ function SyncBar() {
       watchSync(({ take, ahead, device }) => {
         if (take.length > 0) {
           const what = take.length === 1 ? "your place in 1 novel" : `your places in ${take.length} novels`;
-          setMessage(`Synced ${what} from ${take[0].device ?? device}`);
+          const devices = [...new Set(take.map((place) => place.device ?? device))];
+          setMessage(`Synced ${what} from ${devices.join(" and ")}`);
         }
         // one at a time, the next sync asks about the next one
-        if (ahead.length > 0) setQuestion({ place: ahead[0], device: ahead[0].device ?? device });
+        setQuestion(ahead.length ? { place: ahead[0], device: ahead[0].device ?? device } : null);
       }),
     [],
   );

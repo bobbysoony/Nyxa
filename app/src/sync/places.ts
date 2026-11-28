@@ -32,14 +32,18 @@ export function mergePlaces(mine: NovelPlace[], theirs: NovelPlace[], keepMine =
   const file = new Map(theirs.map((place) => [keyOf(place), place]));
   const take: NovelPlace[] = [];
   const ahead: NovelPlace[] = [];
+  let changed = false;
   for (const place of mine) {
     const other = file.get(keyOf(place));
     if (other && other.changedAt > place.changedAt) take.push(other);
     else if (other && other.changedAt < place.changedAt && further(other, place) && !keepMine.has(keyOf(place))) {
       if (place.changedAt - other.changedAt < SWITCH_GAP) take.push(other);
       else ahead.push(other);
-    } else if (other?.changedAt !== place.changedAt) file.set(keyOf(place), place);
+    } else if (other?.changedAt !== place.changedAt) {
+      file.set(keyOf(place), place);
+      changed = true;
+    }
     // the same place on both: Drive's copy stays, so it keeps the name of the device that really moved it
   }
-  return { take, ahead, file: [...file.values()] };
+  return { take, ahead, changed, file: [...file.values()] };
 }

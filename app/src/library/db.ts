@@ -33,12 +33,15 @@ export type ChapterRow = {
   read: number;
 };
 
-let db: Database | null = null;
+let opening: Promise<Database> | undefined;
 
 // Open nyxa.db once, then keep using the same connection.
-export async function getDb() {
-  if (!db) db = await Database.load("sqlite:nyxa.db");
-  return db;
+export function getDb() {
+  opening ??= Database.load("sqlite:nyxa.db").catch((error) => {
+    opening = undefined;
+    throw error;
+  });
+  return opening;
 }
 
 export async function saveNovel(source: string, novel: SourceNovel) {
@@ -76,17 +79,34 @@ export async function saveChapterList(
     const rows = batch.map((chapter, i) => {
       const n = values.length;
       values.push(novelId, first + start + i, chapter.name, chapter.path, foundAt);
-      return `($${n + 1}, $${n + 2}, $${n + 3}, $${n + 4}, $${n + 5})`;
+      // A sync can move past chapters this device hasn't fetched yet. Initialise only the new rows.
+      const read = foundAt === null ? "0" : `(SELECT COALESCE(last_chapter > $${n + 2}, 0) FROM novels WHERE id = $${n + 1})`;
+      return `($${n + 1}, $${n + 2}, $${n + 3}, $${n + 4}, $${n + 5}, ${read})`;
     });
 
     await db.execute(
-      `INSERT INTO chapters (novel_id, number, name, path, found_at)
+      `INSERT INTO chapters (novel_id, number, name, path, found_at, read)
        VALUES ${rows.join(", ")}
        ON CONFLICT (novel_id, number) DO UPDATE
        SET name = excluded.name, path = excluded.path`,
       values,
     );
   }
+}
+
+export async function novelsForUpdate() {
+  const db = await getDb();
+  return db.select<Pick<NovelRow, "id" | "name" | "source" | "path" | "status" | "list" | "auto_download" | "auto_limit">[]>(
+    "SELECT id, name, source, path, status, list, auto_download, auto_limit FROM novels ORDER BY name",
+  );
+}
+
+export async function chapterPaths(novelId: number) {
+  const db = await getDb();
+  return db.select<Pick<ChapterRow, "number" | "path">[]>(
+    "SELECT number, path FROM chapters WHERE novel_id = $1 ORDER BY number",
+    [novelId],
+  );
 }
 
 export type LibraryRow = NovelRow & { total: number; unread: number; fresh: number };
