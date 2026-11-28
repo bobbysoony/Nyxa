@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { goThere, stayHere, watchSync } from "../sync/sync";
 import type { NovelPlace } from "../sync/places";
-import "./DownloadBar.css"; // same thin bar look as the download one
 
 type Question = { place: NovelPlace; device: string };
 
@@ -36,7 +35,7 @@ function SyncBar() {
     const { place, device } = question;
     const who = device.charAt(0).toUpperCase() + device.slice(1);
     return (
-      <div className="download-bar" role="status">
+      <div className="top-bar" role="status">
         <span>
           {who} is on chapter {place.chapter} of {place.name}. Go there?
         </span>
@@ -63,7 +62,7 @@ function SyncBar() {
   if (!message) return null;
 
   return (
-    <div className="download-bar" role="status">
+    <div className="top-bar" role="status">
       <span>{message}</span>
       <button onClick={() => setMessage("")} aria-label="Close">✕</button>
     </div>

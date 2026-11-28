@@ -256,3 +256,17 @@ body {
   opacity: 0.7;
   font-size: 0.9em;
 }
+
+/* the thin bars under the tabs: downloads, and what a sync brought in */
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 16px;
+  font-size: 0.85em;
+}
+
+.top-bar button {
+  padding: 2px 10px;
+}
