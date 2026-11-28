@@ -15,7 +15,7 @@ import "./Library.css";
 type LibraryProps = {
   onReadNovel: (id: number) => void;
   onReadBook: (id: number) => void;
-  found: number;
+  check: Check | null; // the update check's progress, for the Refresh button and new chapters showing up
   onCheck: () => Promise<Check | undefined>; // undefined = a check was already running, so this one didn't
 };
 
@@ -56,7 +56,7 @@ function TileButton({ tile }: { tile: Tile }) {
   );
 }
 
-function Library({ onReadNovel, onReadBook, found, onCheck }: LibraryProps) {
+function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
   const [tiles, setTiles] = useState<Tile[] | null>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("title");
@@ -65,6 +65,8 @@ function Library({ onReadNovel, onReadBook, found, onCheck }: LibraryProps) {
   const [reload, setReload] = useState(0); // bumping it re-runs the effect below, so new covers show
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  // the check counts novels as it goes, so a long Refresh shows how far along it is
+  const checking = check !== null && check.done < check.total;
 
   useEffect(() => {
     let links: string[] = [];
@@ -74,7 +76,7 @@ function Library({ onReadNovel, onReadBook, found, onCheck }: LibraryProps) {
     });
     // blob: links hold the picture in memory until they're revoked, so free them when you leave.
     return () => links.forEach((link) => URL.revokeObjectURL(link));
-  }, [found, reload]);
+  }, [check?.found, reload]);
 
   // a sync in the background (another device's place, or Go on the sync bar) redraws the covers here too
   // only when it took something: a Go/Stay question alone changes nothing here, and it fires every minute
@@ -196,7 +198,7 @@ function Library({ onReadNovel, onReadBook, found, onCheck }: LibraryProps) {
           ]} onChange={(picked) => setList(picked as List | "all")}
         />
         <button onClick={refresh} disabled={refreshing}>
-          {refreshing ? "Refreshing…" : "Refresh"}
+          {!refreshing ? "Refresh" : checking ? `Checking ${check.done} / ${check.total}` : "Refreshing…"}
         </button>
         {addButton}
       </div>

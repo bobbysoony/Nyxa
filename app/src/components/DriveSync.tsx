@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Settings, defaultSettings } from "../settings";
 import { loadSyncFile, SyncFile } from "../sync/drive";
 import { SignInError } from "../sync/google";
-import { syncNow } from "../sync/sync";
+import { syncNow, watchSyncStatus, type SyncStatus } from "../sync/sync";
+import { timeAgo } from "../library/timeleft";
 
 type DriveSyncProps = {
   settings: Settings;
@@ -13,6 +14,11 @@ function DriveSync({ settings, onSettingsChange }: DriveSyncProps) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [found, setFound] = useState<SyncFile | null>(null);
+  const [status, setStatus] = useState<SyncStatus | null>(null);
+
+  // so you can see sync is working, not just trust it. It updates by itself with every sync
+  useEffect(() => watchSyncStatus(setStatus), []);
+  const lastSync = status?.error ? `Last sync failed: ${status.error}` : status?.at ? `Synced ${timeAgo(status.at)}` : "";
 
   // Both buttons do the same dance, clear the note, do the work, show a message if it broke
   async function run(work: () => Promise<void>) {
@@ -58,6 +64,7 @@ function DriveSync({ settings, onSettingsChange }: DriveSyncProps) {
 
   return (
     <div className="sync">
+      {lastSync && <span className="sync-note">{lastSync}</span>}
       <button disabled={busy} onClick={save}>Save to Drive</button>
       <button disabled={busy} onClick={get}>Get from Drive</button>
       {found && (

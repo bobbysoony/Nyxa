@@ -1,14 +1,29 @@
 import { useEffect, useState } from "react";
-import { goThere, stayHere, watchSync } from "../sync/sync";
+import { goThere, stayHere, watchSync, watchSyncStatus, type SyncStatus } from "../sync/sync";
 import type { NovelPlace } from "../sync/places";
 
 type Question = { place: NovelPlace; device: string };
 
 // Shows under the tabs for a few seconds when a sync brings in your place from another device.
-// If the other device is further along but this one moved more recently, it asks instead of picking
+// If the other device is further along but this one moved more recently, it asks instead of picking.
+// It also stays up while you're offline, or while sync keeps failing, so you know your place isn't going anywhere
 function SyncBar() {
   const [message, setMessage] = useState("");
   const [question, setQuestion] = useState<Question | null>(null);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [status, setStatus] = useState<SyncStatus | null>(null);
+
+  useEffect(() => watchSyncStatus(setStatus), []);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
 
   useEffect(
     () =>
@@ -55,6 +70,23 @@ function SyncBar() {
         >
           Stay
         </button>
+      </div>
+    );
+  }
+
+  if (!online) {
+    return (
+      <div className="top-bar" role="status">
+        <span>You're offline. Only downloaded chapters open, and your place syncs when you're back.</span>
+      </div>
+    );
+  }
+
+  // 3 in a row is about 3 minutes of syncs failing, one blip on a bad connection doesn't count
+  if (status && status.failures >= 3) {
+    return (
+      <div className="top-bar" role="status">
+        <span>Sync isn't working ({status.error}). Your place is saved here and goes up once it works again.</span>
       </div>
     );
   }

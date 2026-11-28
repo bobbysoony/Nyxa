@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import { countWords, timeLeft } from "./timeleft";
+import { countWords, timeAgo, timeLeft } from "./timeleft";
+
+test("time ago says just now, minutes, then hours", () => {
+  const now = 10 * 60 * 60_000;
+  expect(timeAgo(now - 20_000, now)).toBe("just now");
+  expect(timeAgo(now - 60_000, now)).toBe("1 minute ago");
+  expect(timeAgo(now - 5 * 60_000, now)).toBe("5 minutes ago");
+  expect(timeAgo(now - 2 * 60 * 60_000, now)).toBe("2 hours ago");
+});
 
 test("counts words, whatever the spaces", () => {
   expect(countWords("")).toBe(0);

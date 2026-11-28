@@ -13,6 +13,16 @@ export function wordsLeft(range?: Range) {
   return countWords(rest.toString());
 }
 
+// "just now", "5 minutes ago", "2 hours ago", for when something last happened
+export function timeAgo(then: number, now = Date.now()) {
+  const minutes = Math.floor((now - then) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+  return new Date(then).toLocaleDateString();
+}
+
 // "About 6 min left", from the words still to read and your reading speed.
 export function timeLeft(words: number, wordsPerMinute: number) {
   if (words === 0) return "";

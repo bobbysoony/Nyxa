@@ -2,11 +2,13 @@ import { load } from "@tauri-apps/plugin-store";
 import { defaultSettings, Settings } from "../settings";
 import { listNovelPlaces, takeNovelPlace, tickChaptersBefore } from "../library/db";
 import { loadSyncFile, saveSyncFile } from "./drive";
-import { googleReady, restoreSignIn } from "./google";
+import { googleReady, restoreSignIn, SignInError } from "./google";
 import { keyOf, mergePlaces, type NovelPlace } from "./places";
 import { deviceName } from "./device";
 
 let running: Promise<NovelPlace[]> | null = null;
+// false when the last sync stopped early because nobody's signed in, so that doesn't count as "synced"
+let signedIn = false;
 
 // What a sync brought in from another device: the places it took, the ones further along that need
 // a Go or Stay (see mergePlaces), and which device saved the file (each place also says which device moved it)
@@ -25,17 +27,52 @@ export function watchSync(listener: (synced: Synced) => void) {
 }
 
 // Gets the file, takes anything newer from it, and puts the merged file back.
+// How the last sync went, for the account menu and the sync bar. failures counts the ones in a row,
+// so one hiccup doesn't warn you but sync quietly not working for minutes does
+export type SyncStatus = { at: number | null; error: string; failures: number };
+let status: SyncStatus = { at: null, error: "", failures: 0 };
+const statusListeners = new Set<(status: SyncStatus) => void>();
+export function watchSyncStatus(listener: (status: SyncStatus) => void) {
+  statusListeners.add(listener);
+  listener(status); // straight away, so the menu shows the last sync as soon as it opens
+  return () => {
+    statusListeners.delete(listener);
+  };
+}
+
+function setStatus(next: SyncStatus) {
+  status = next;
+  for (const listener of statusListeners) listener(status);
+}
+
+function syncError(err: unknown) {
+  if (!navigator.onLine) return "No internet";
+  return err instanceof SignInError ? err.message : "Couldn't reach your Google Drive";
+}
+
 // Pass settings to send yours too (Save to Drive). Without them the file keeps the settings it has.
 // Hands back the places it took from your other device
 export function syncNow(settings?: Settings): Promise<NovelPlace[]> {
   // A background sync carries no settings, so Save to Drive waits for it, then does its own
   if (settings && running) return running.then(() => syncNow(settings));
   // If a sync is already going, wait for that one. Two at once could both make a file
-  return (running ??= syncOnce(settings).finally(() => (running = null)));
+  return (running ??= syncOnce(settings)
+    .then(
+      (take) => {
+        if (signedIn) setStatus({ at: Date.now(), error: "", failures: 0 });
+        return take;
+      },
+      (err) => {
+        setStatus({ ...status, error: syncError(err), failures: status.failures + 1 });
+        throw err;
+      },
+    )
+    .finally(() => (running = null)));
 }
 
 async function syncOnce(settings?: Settings) {
-  if (!googleReady || !(await restoreSignIn())) return []; // not signed in, nothing to sync
+  signedIn = googleReady && (await restoreSignIn()) !== null;
+  if (!signedIn) return []; // not signed in, nothing to sync
   const file = await loadSyncFile();
   const keep = new Set(keepMine); // only the Stays made before this sync started count as done after it
   // each of this device's places says it came from here, so with 3 devices the bar names the one that moved it
