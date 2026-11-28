@@ -84,16 +84,11 @@ function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
     }
     async function load() {
       const loaded = await loadTiles();
-      for (const tile of loaded) {
-        if (!active) return;
-        const cover = await coverLink(tile.name);
-        if (!active) {
-          if (cover) URL.revokeObjectURL(cover);
-          return;
-        }
-        tile.cover = cover;
-        if (cover) links.push(cover);
-      }
+      // read every cover at the same time, and a cover that won't read just shows no picture
+      const covers = await Promise.all(loaded.map((tile) => coverLink(tile.name).catch(() => null)));
+      for (const cover of covers) if (cover) links.push(cover);
+      if (!active) return releaseCovers();
+      loaded.forEach((tile, i) => (tile.cover = covers[i]));
       if (active) {
         displayedCovers.current.forEach((link) => URL.revokeObjectURL(link));
         displayedCovers.current = links;

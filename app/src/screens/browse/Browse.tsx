@@ -79,7 +79,7 @@ function Browse({ onRead, novelId }: BrowseProps) {
   }
 
   // `saved` is passed in on the first load, before the `library` state has caught up.
-  async function openNovel(item: NovelItem, saved =library.find((row) => row.source === source?.id && row.path === item.path)) {
+  async function openNovel(item: NovelItem, saved = library.find((row) => row.source === source?.id && row.path === item.path)) {
     const current = ++request.current;
     const provider = saved ? sources.find((s) => s.id === saved.source) : source;
     setStatus(`Opening ${item.name}…`);
