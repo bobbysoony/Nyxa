@@ -11,8 +11,8 @@ export type NovelPlace = {
   paragraph: number;
   list: string;
   changedAt: number;
-  device?: string; // the device that moved it there.
-  read?: string; // read ticks as ranges, like "1-120,125" (see ticks.ts).
+  device?: string; // the device that moved it there. Missing in files saved before 26d's fixes
+  read?: string; // read ticks as ranges, like "1-120,125" (see ticks.ts). Missing in files saved before 26d3b
 };
 
 export const keyOf = (place: NovelPlace) => `${place.source} ${place.path}`;

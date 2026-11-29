@@ -284,7 +284,8 @@ export async function setReadUpTo(novelId: number, number: number) {
     "UPDATE chapters SET read = (number <= $2) WHERE novel_id = $1 AND read != (number <= $2)",
     [novelId, number],
   );
-  if (result.rowsAffected > 0) await ticksChanged(novelId); await moveIfFinished(novelId);
+  if (result.rowsAffected > 0) await ticksChanged(novelId);
+  await moveIfFinished(novelId);
 }
 
 export async function setAllRead(novelId: number, read: boolean) {
