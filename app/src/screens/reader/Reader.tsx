@@ -10,6 +10,7 @@ import type { FoliateBook, FoliateView, RelocateDetail } from "../../foliate";
 import { makeNovelBook, type NovelBook } from "../../library/novelBook";
 import Contents from "./Contents.tsx";
 import {
+  getChapters,
   getNovel,
   markReadBefore,
   saveBookPosition,
@@ -115,7 +116,8 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     viewRef.current = null;
   }, []);
 
-  // A sync brought in a newer place for the novel that's open (you read on, on another device), so go there
+  // A sync brought in a newer place for the novel that's open (you read on, on another device), so go there,
+  // and redraw the contents list's ticks, which came with it (takeTicks has already saved them by now)
   useEffect(
     () =>
       watchSync(async ({ take }) => {
@@ -123,7 +125,11 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
         if (!open || !take.length) return;
         const novel = await getNovel(open.novelId);
         const place = take.find((p) => p.source === novel?.source && p.path === novel?.path);
-        if (place?.chapter != null) viewRef.current?.goTo(positionHref(place.chapter, place.paragraph));
+        if (!place) return;
+        if (place.chapter != null) viewRef.current?.goTo(positionHref(place.chapter, place.paragraph));
+        const chapters = await getChapters(open.novelId);
+        // you may have opened another novel while that loaded, so only show them if this one is still open
+        if (novelRef.current === open) setReadChapters(new Set(chapters.filter((c) => c.read).map((c) => c.number)));
       }),
     [],
   );
