@@ -1,16 +1,19 @@
 import { load } from "@tauri-apps/plugin-store";
 import { defaultSettings, Settings } from "../settings";
-import { listNovelPlaces, takeNovelPlace, tickChaptersBefore } from "../library/db";
+import { listNovelPlaces, saveNovel, takeNovelPlace, tickChaptersBefore } from "../library/db";
+import { sources } from "../sources";
+import { downloadCover } from "../library/covers";
 import { loadSyncFile, saveSyncFile } from "./drive";
 import { googleReady, restoreSignIn, SignInError } from "./google";
-import { keyOf, mergePlaces, type NovelPlace } from "./places";
+import { keyOf, mergePlaces, missingHere, type NovelPlace } from "./places";
 import { deviceName } from "./device";
 
 let running: Promise<NovelPlace[]> | null = null;
 
 // What a sync brought in from another device: the places it took, the ones further along that need
-// a Go or Stay (see mergePlaces), and which device saved the file (each place also says which device moved it)
-export type Synced = { take: NovelPlace[]; ahead: NovelPlace[]; device: string };
+// a Go or Stay (see mergePlaces), the novels it added from your other device,
+// and which device saved the file (each place also says which device moved it)
+export type Synced = { take: NovelPlace[]; ahead: NovelPlace[]; added: NovelPlace[]; device: string };
 
 // Novels you said Stay to, so the next sync sends your place instead of asking again
 const keepMine = new Set<string>();
@@ -84,8 +87,9 @@ async function syncOnce(settings?: Settings) {
   const { take, ahead, changed, file: novels } = mergePlaces(mine, file?.novels ?? [], keep);
   for (const place of take) await takeNovelPlace(place);
   if (take.length) await tickChaptersBefore(take);
+  const added = await addMissing(missingHere(mine, novels));
   if (file) {
-    for (const listener of listeners) listener({ take, ahead, device: file.device });
+    for (const listener of listeners) listener({ take, ahead, added, device: file.device });
   }
   if (!file || settings || changed) {
     await saveSyncFile({
@@ -99,11 +103,33 @@ async function syncOnce(settings?: Settings) {
   return take;
 }
 
+// Novels your other device has and this one doesn't: fetch each one from its site and add it, place and all.
+// One that fails (offline, site down) is still missing next sync, so it just gets tried again then.
+// There's no Remove button yet, so a novel in Drive always comes back. Remove will need a "removed" marker in the file
+async function addMissing(missing: NovelPlace[]) {
+  const added: NovelPlace[] = [];
+  for (const place of missing) {
+    const source = sources.find((s) => s.id === place.source);
+    if (!source) continue; // this device doesn't have that source, Drive keeps the novel until it does
+    try {
+      const novel = await source.parseNovel(place.path);
+      const id = await saveNovel(source.id, novel);
+      if (novel.cover) downloadCover(`novel-${id}`, novel.cover).catch(console.error);
+      await takeNovelPlace(place); // same place, list and time as the other device, so the next sync sees no change
+      await tickChaptersBefore([place]);
+      added.push(place);
+    } catch (err) {
+      console.error(`Couldn't add ${place.name} from your other device:`, err);
+    }
+  }
+  return added;
+}
+
 // Go on the sync bar: take the other device's place, and tell the Reader so it jumps there if that novel is open
 export async function goThere(place: NovelPlace, device: string) {
   await takeNovelPlace(place);
   await tickChaptersBefore([place]);
-  for (const listener of listeners) listener({ take: [place], ahead: [], device });
+  for (const listener of listeners) listener({ take: [place], ahead: [], added: [], device });
 }
 
 // Stay on the sync bar: send this device's place to Drive as the one to keep

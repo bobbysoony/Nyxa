@@ -50,3 +50,9 @@ export function mergePlaces(mine: NovelPlace[], theirs: NovelPlace[], keepMine =
   }
   return { take, ahead, changed, file: [...file.values()] };
 }
+
+// Novels in the sync file that this device doesn't have yet, like one you added on your phone
+export function missingHere(mine: NovelPlace[], file: NovelPlace[]) {
+  const here = new Set(mine.map(keyOf));
+  return file.filter((place) => !here.has(keyOf(place)));
+}

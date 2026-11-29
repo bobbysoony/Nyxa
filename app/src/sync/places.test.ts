@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergePlaces, type NovelPlace } from "./places";
+import { mergePlaces, missingHere, type NovelPlace } from "./places";
 
 const SECOND = 1000;
 const HOUR = 60 * 60 * SECOND;
@@ -69,5 +69,17 @@ describe("mergePlaces", () => {
     const { take, ahead } = mergePlaces([place("a", 10, 200)], [place("a", 11, 200)]);
     expect(take).toEqual([]);
     expect(ahead).toEqual([]);
+  });
+});
+
+describe("missingHere", () => {
+  it("finds the novels only the other device has", () => {
+    const missing = missingHere([place("a", 1, 100)], [place("a", 5, 200), place("b", 3, 200)]);
+    expect(missing.map((p) => p.path)).toEqual(["b"]);
+  });
+
+  it("matches by source as well as path", () => {
+    const other = { ...place("a", 1, 100), source: "other" };
+    expect(missingHere([place("a", 1, 100)], [other])).toEqual([other]);
   });
 });
