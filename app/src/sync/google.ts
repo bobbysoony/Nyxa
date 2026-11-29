@@ -2,6 +2,7 @@ import { start, cancel, onUrl } from "@fabianlars/tauri-plugin-oauth";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { fetch } from "@tauri-apps/plugin-http";
 import { load } from "@tauri-apps/plugin-store";
+import { invoke } from "@tauri-apps/api/core";
 
 // These two come from app/.env.local, which git never uploads
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? "";
@@ -23,6 +24,8 @@ const DONE_PAGE = `<html><body style="font-family: sans-serif; background: #111;
 <h1>All done here</h1><p>You can close this tab and go back to Nyxa.</p></body></html>`;
 
 export const googleReady = CLIENT_ID !== "" && CLIENT_SECRET !== "";
+// Phones use Google's own pop-up inside Nyxa (phoneSignIn below), the PC goes through the browser
+export const onPhone = navigator.userAgent.includes("Android");
 
 // accessToken is the short pass (1 hour), refreshToken is the long one Nyxa uses to get new short ones
 export type GoogleAccount = { name: string; email: string; accessToken: string; refreshToken: string; expiresAt: number };
@@ -56,12 +59,17 @@ export async function signOut() {
   await store.delete("account");
   await store.save();
   // Tells Google to kill the long pass too, so a copy of it is useless. If you're offline it just fails, that's fine
-  if (old?.refreshToken) {
-    fetch(REVOKE_URL, {
+  // A phone has no long pass, so it kills the short one
+  const pass = old?.refreshToken || old?.accessToken;
+  if (pass) {
+    const revoked = fetch(REVOKE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ token: old.refreshToken }).toString(),
+      body: new URLSearchParams({ token: pass }).toString(),
     }).catch(() => {});
+    // Android kept its own copy of that pass and would hand the dead one back next sign-in, so throw that away too.
+    // After the revoke, or the new pass could get killed along with the old one
+    if (onPhone) revoked.then(() => forgetPass(pass)).catch(console.error);
   }
 }
 
@@ -70,6 +78,11 @@ export async function signOut() {
 export async function accessToken(fresh = false) {
   if (!account) throw new SignInError("Sign in first.");
   if (fresh || Date.now() > account.expiresAt - 60_000) {
+    if (onPhone) {
+      // fresh = Google just turned the pass down, so make Android throw its copy away first
+      if (fresh) await forgetPass(account.accessToken).catch(console.error);
+      return phonePass(true);
+    }
     const res = await fetch(TOKEN_URL, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -119,7 +132,60 @@ export async function makeChallenge(verifier: string) {
   return linkSafe(new Uint8Array(hash));
 }
 
+// Asks Android for a short pass. silent = a background sync asking, so Google never pops anything up
+async function phonePass(silent: boolean) {
+  try {
+    const token = await invoke<string>("phone_sign_in", { silent });
+    // Android doesn't say when it runs out, Google's passes last an hour so ask again after 50 minutes
+    if (account) {
+      account.accessToken = token;
+      account.expiresAt = Date.now() + 50 * 60_000;
+    }
+    return token;
+  } catch (err) {
+    // the Kotlin side says this when Google wants you to say yes again (you removed Nyxa in your Google account)
+    if (String(err).includes("Sign in again")) {
+      await signOut();
+      throw new SignInError("Google signed you out. Sign in again.");
+    }
+    throw new SignInError(String(err));
+  }
+}
+
+// Throws away the pass Android kept, so the next phonePass gets a new one
+function forgetPass(token: string) {
+  return invoke("phone_forget", { token });
+}
+
+// Phone sign-in: Google's pop-up gives a short pass, then the same Drive call as the PC says who you are.
+// There's no long pass to save, Android remembers you said yes, so phonePass(true) gets a new one without asking
+async function phoneSignIn(): Promise<GoogleAccount> {
+  account = null; // so a sign-in that fails leaves you signed out, not half in
+  let token = await phonePass(false);
+  // Android can hand back a pass Google already killed (like after signing out on an older copy of this lesson),
+  // so if Google turns it down, throw it away and ask once more
+  const { name, email } = await whoIs(token).catch(async () => {
+    await forgetPass(token);
+    token = await phonePass(false);
+    return whoIs(token);
+  });
+  account = { name, email, accessToken: token, refreshToken: "", expiresAt: Date.now() + 50 * 60_000 };
+  const store = await load(SAVED);
+  await store.set("account", { name, email, refreshToken: "" });
+  await store.save();
+  return account;
+}
+
+// First real Drive call, it tells us who signed in
+async function whoIs(accessToken: string) {
+  const aboutRes = await fetch(ABOUT_URL, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!aboutRes.ok) throw new Error(`about ${aboutRes.status}: ${await aboutRes.text()}`);
+  const { user } = await aboutRes.json();
+  return { name: user.displayName as string, email: user.emailAddress as string };
+}
+
 export async function signInWithGoogle(): Promise<GoogleAccount> {
+  if (onPhone) return phoneSignIn();
   // A tiny server on your own computer that Google sends you back to
   const port = await start({ response: DONE_PAGE });
   const redirect = `http://127.0.0.1:${port}`;
@@ -171,13 +237,10 @@ export async function signInWithGoogle(): Promise<GoogleAccount> {
     if (!tokenRes.ok) throw new Error(`token ${tokenRes.status}: ${await tokenRes.text()}`);
     const token = await tokenRes.json();
 
-    // First real Drive call, it tells us who signed in
-    const aboutRes = await fetch(ABOUT_URL, { headers: { Authorization: `Bearer ${token.access_token}` } });
-    if (!aboutRes.ok) throw new Error(`about ${aboutRes.status}: ${await aboutRes.text()}`);
-    const { user } = await aboutRes.json();
+    const { name, email } = await whoIs(token.access_token);
     account = {
-      name: user.displayName,
-      email: user.emailAddress,
+      name,
+      email,
       accessToken: token.access_token,
       refreshToken: token.refresh_token ?? "",
       expiresAt: Date.now() + token.expires_in * 1000,

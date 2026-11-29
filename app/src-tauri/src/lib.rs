@@ -1,4 +1,5 @@
 mod chapters;
+mod phone_sign_in;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 use tauri::Manager;
@@ -126,10 +127,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_oauth::init())
+        .plugin(phone_sign_in::init())
         .invoke_handler(tauri::generate_handler![
             chapters::save_chapter_text,
             chapters::load_chapter_text,
-            computer_name
+            computer_name,
+            computer_name,
+            phone_sign_in::phone_sign_in,
+            phone_sign_in::phone_forget
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

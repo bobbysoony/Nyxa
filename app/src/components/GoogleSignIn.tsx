@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useState } from "react";
-import { cancelSignIn, currentAccount, googleReady, signInWithGoogle, SignInError, signOut, restoreSignIn } from "../sync/google";
+import { cancelSignIn, currentAccount, googleReady, onPhone, signInWithGoogle, SignInError, signOut, restoreSignIn } from "../sync/google";
 import "./GoogleSignIn.css";
 
 // children only show while you're signed in, the account menu puts the Drive buttons there
@@ -52,9 +52,10 @@ function GoogleSignIn({ children }: { children?: ReactNode }) {
       ) : (
         <>
           <button disabled={waiting} onClick={signIn}>
-            {waiting ? "Finish signing in in your browser…" : "Sign in with Google"}
+            {waiting ? (onPhone ? "Signing in…" : "Finish signing in in your browser…") : "Sign in with Google"}
           </button>
-          {waiting && <button onClick={cancelSignIn}>Cancel</button>}
+          {/* the phone's pop-up has its own back button, Cancel is for the browser tab on the PC */}
+          {waiting && !onPhone && <button onClick={cancelSignIn}>Cancel</button>}
         </>
       )}
       {error && <span className="sync-note">{error}</span>}
