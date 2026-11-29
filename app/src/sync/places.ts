@@ -5,6 +5,9 @@ export type NovelPlace = {
   path: string;
   name: string;
   chapter: number | null;
+  // Sent by the device that read it, because the other device may not have that chapter in its list yet.
+  // Missing in older files, null when the chapter isn't in this device's list
+  chapterName?: string | null;
   paragraph: number;
   list: string;
   changedAt: number;

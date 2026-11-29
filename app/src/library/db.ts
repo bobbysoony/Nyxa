@@ -204,8 +204,10 @@ export async function saveNovelList(novelId: number, list: List) {
 export async function listNovelPlaces() {
   const db = await getDb();
   return db.select<NovelPlace[]>(
-    `SELECT source, path, name, last_chapter AS chapter, last_paragraph AS paragraph, list, changed_at AS changedAt
-     FROM novels`,
+    `SELECT n.source, n.path, n.name, n.last_chapter AS chapter, n.last_paragraph AS paragraph, n.list,
+            n.changed_at AS changedAt, c.name AS chapterName
+     FROM novels n
+     LEFT JOIN chapters c ON c.novel_id = n.id AND c.number = n.last_chapter`,
   );
 }
 

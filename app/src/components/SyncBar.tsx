@@ -53,7 +53,7 @@ function SyncBar() {
     return (
       <div className="top-bar" role="status">
         <span>
-          {who} is on chapter {place.chapter} of {place.name}. Go there?
+          {who} is on {place.chapterName || `chapter ${place.chapter}`} in {place.name}. Go there?
         </span>
         <button
           onClick={() => {
