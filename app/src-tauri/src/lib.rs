@@ -132,7 +132,6 @@ pub fn run() {
             chapters::save_chapter_text,
             chapters::load_chapter_text,
             computer_name,
-            computer_name,
             phone_sign_in::phone_sign_in,
             phone_sign_in::phone_forget
         ])
