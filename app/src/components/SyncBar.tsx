@@ -28,11 +28,21 @@ function SyncBar() {
   useEffect(
     () =>
       // place.device is the device that moved it. device (whoever saved the file last) is for older files without one
-      watchSync(({ take, ahead, device }) => {
-        if (take.length > 0) {
+      watchSync(({ take, ahead, added, device }) => {
+        const from = (places: NovelPlace[]) => [...new Set(places.map((place) => place.device ?? device))].join(" and ");
+        if (added.length > 0) {
+          const names = added.map((place) => place.name);
+          // "A", "A and B", "A, B and C"
+          const what =
+            names.length > 3
+              ? `${names.length} novels`
+              : names.length === 1
+                ? names[0]
+                : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+          setMessage(`Added ${what} from ${from(added)}`);
+        } else if (take.length > 0) {
           const what = take.length === 1 ? "your place in 1 novel" : `your places in ${take.length} novels`;
-          const devices = [...new Set(take.map((place) => place.device ?? device))];
-          setMessage(`Synced ${what} from ${devices.join(" and ")}`);
+          setMessage(`Synced ${what} from ${from(take)}`);
         }
         // one at a time, the next sync asks about the next one
         setQuestion(ahead.length ? { place: ahead[0], device: ahead[0].device ?? device } : null);

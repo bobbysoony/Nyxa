@@ -107,9 +107,8 @@ function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
     };
   }, [found, reload]);
 
-  // a sync in the background (another device's place, or Go on the sync bar) redraws the covers here too
-  // only when it took something: a Go/Stay question alone changes nothing here, and it fires every minute
-  useEffect(() => watchSync(({ take }) => take.length > 0 && setReload((n) => n + 1)), []);
+  // only when it took or added something: a Go/Stay question alone changes nothing here, and it fires every minute
+  useEffect(() => watchSync(({ take, added }) => take.length + added.length > 0 && setReload((n) => n + 1)), []);
 
   // Makes this device match your other one. The sync (which ticks the novels it moved) is instant, so the
   // tiles update straight away. Then the slow part, one trip to each novel's site for new chapters and its
