@@ -3,6 +3,7 @@ import type { ChapterItem, SourceNovel } from "../sources/types";
 import { toList, type List } from "./lists";
 import { shouldComplete, shouldPause, toStatus, type Status } from "./status";
 import type { NovelPlace } from "../sync/places";
+import { fromRanges, toRanges } from "../sync/ticks";
 
 export type NovelRow = {
   id: number;
@@ -200,15 +201,18 @@ export async function saveNovelList(novelId: number, list: List) {
   await db.execute("UPDATE novels SET list = $1, changed_at = $3 WHERE id = $2", [list, novelId, Date.now()]);
 }
 
-// Every novel's place and list, ready for the sync file
+// Every novel's place, list and read ticks, ready for the sync file
 export async function listNovelPlaces() {
   const db = await getDb();
-  return db.select<NovelPlace[]>(
+  const rows = await db.select<(NovelPlace & { readList: string | null })[]>(
     `SELECT n.source, n.path, n.name, n.last_chapter AS chapter, n.last_paragraph AS paragraph, n.list,
-            n.changed_at AS changedAt, c.name AS chapterName
+            n.changed_at AS changedAt, c.name AS chapterName,
+            (SELECT GROUP_CONCAT(number) FROM chapters WHERE novel_id = n.id AND read = 1) AS readList
      FROM novels n
      LEFT JOIN chapters c ON c.novel_id = n.id AND c.number = n.last_chapter`,
   );
+  // GROUP_CONCAT gives "1,2,3,5", toRanges turns that into "1-3,5"
+  return rows.map(({ readList, ...place }) => ({ ...place, read: toRanges(readList ? readList.split(",").map(Number) : []) }));
 }
 
 // Copies a newer place from your other device. It keeps that device's time, so the two agree on which is newest
@@ -228,19 +232,35 @@ export async function setChapterRead(novelId: number, number: number, read: bool
     "UPDATE chapters SET read = $1 WHERE novel_id = $2 AND number = $3 AND read != $1",
     [read ? 1 : 0, novelId, number],
   );
+  if (result.rowsAffected > 0) await ticksChanged(novelId);
   if (read && result.rowsAffected > 0) await moveIfFinished(novelId);
 }
 
-// Read ticks aren't in the sync file, so when places come in from another device, every chapter before
-// each one counts as read, the same as the Reader ticks them as you go. That makes the library's "12 / 300"
-// match there. Only these novels, so a chapter you unticked on purpose somewhere else stays unticked.
-// markReadBefore also moves a novel you finished on the other device to Completed
-export async function tickChaptersBefore(places: NovelPlace[]) {
+// Ticking or unticking is a change your other device should get, so it gets a new time like moving does
+async function ticksChanged(novelId: number) {
+  const db = await getDb();
+  await db.execute("UPDATE novels SET changed_at = $1 WHERE id = $2", [Date.now(), novelId]);
+}
+
+// Copies the read ticks that came with places from your other device. Keeps their time, like takeNovelPlace.
+// Files from before 26d3b have no ticks, so for those every chapter before the place counts as read.
+// moveIfFinished moves a novel you finished on the other device to Completed
+export async function takeTicks(places: NovelPlace[]) {
   const db = await getDb();
   for (const place of places) {
-    if (place.chapter === null) continue;
     const rows = await db.select<{ id: number }[]>("SELECT id FROM novels WHERE source = $1 AND path = $2", [place.source, place.path]);
-    if (rows[0]) await markReadBefore(rows[0].id, place.chapter);
+    const novelId = rows[0]?.id;
+    if (novelId === undefined) continue;
+    if (place.read === undefined) {
+      // not markReadBefore: that gives the novel a new time, and this is the other device's change, not yours
+      await db.execute("UPDATE chapters SET read = 1 WHERE novel_id = $1 AND number < $2", [novelId, place.chapter ?? 0]);
+    } else {
+      // one UPDATE: read = 1 inside any of the ranges, 0 everywhere else
+      const ranges = fromRanges(place.read);
+      const inside = ranges.map((_, i) => `number BETWEEN $${i * 2 + 2} AND $${i * 2 + 3}`).join(" OR ") || "0";
+      await db.execute(`UPDATE chapters SET read = (${inside}) WHERE novel_id = $1`, [novelId, ...ranges.flat()]);
+    }
+    await moveIfFinished(novelId);
   }
 }
 
@@ -250,19 +270,27 @@ export async function markReadBefore(novelId: number, number: number) {
     "UPDATE chapters SET read = 1 WHERE novel_id = $1 AND number < $2 AND read = 0",
     [novelId, number],
   );
-  if (result.rowsAffected > 0) await moveIfFinished(novelId);
+  if (result.rowsAffected > 0) {
+    await ticksChanged(novelId);
+    await moveIfFinished(novelId);
+  }
 }
 
 // "Read up to chapter N" on the novel page: 1 to N read, everything after unread, so a wrong tick gets fixed too
 export async function setReadUpTo(novelId: number, number: number) {
   const db = await getDb();
-  await db.execute("UPDATE chapters SET read = (number <= $2) WHERE novel_id = $1", [novelId, number]);
-  await moveIfFinished(novelId);
+  // the read != part means rowsAffected only counts chapters that really changed
+  const result = await db.execute(
+    "UPDATE chapters SET read = (number <= $2) WHERE novel_id = $1 AND read != (number <= $2)",
+    [novelId, number],
+  );
+  if (result.rowsAffected > 0) await ticksChanged(novelId); await moveIfFinished(novelId);
 }
 
 export async function setAllRead(novelId: number, read: boolean) {
   const db = await getDb();
   const result = await db.execute("UPDATE chapters SET read = $1 WHERE novel_id = $2 AND read != $1", [read ? 1 : 0, novelId]);
+  if (result.rowsAffected > 0) await ticksChanged(novelId);
   if (read && result.rowsAffected > 0) await moveIfFinished(novelId);
 }
 

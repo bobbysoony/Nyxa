@@ -30,6 +30,8 @@ function SyncBar() {
       // place.device is the device that moved it. device (whoever saved the file last) is for older files without one
       watchSync(({ take, ahead, added, device }) => {
         const from = (places: NovelPlace[]) => [...new Set(places.map((place) => place.device ?? device))].join(" and ");
+        // one sync can do both, so both go in one message: "Added A and synced your place in 1 novel from Phone"
+        const news: string[] = [];
         if (added.length > 0) {
           const names = added.map((place) => place.name);
           // "A", "A and B", "A, B and C"
@@ -39,10 +41,14 @@ function SyncBar() {
               : names.length === 1
                 ? names[0]
                 : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-          setMessage(`Added ${what} from ${from(added)}`);
-        } else if (take.length > 0) {
-          const what = take.length === 1 ? "your place in 1 novel" : `your places in ${take.length} novels`;
-          setMessage(`Synced ${what} from ${from(take)}`);
+          news.push(`added ${what}`);
+        }
+        if (take.length > 0) {
+          news.push(take.length === 1 ? "synced your place in 1 novel" : `synced your places in ${take.length} novels`);
+        }
+        if (news.length > 0) {
+          const text = news.join(" and ");
+          setMessage(`${text.charAt(0).toUpperCase()}${text.slice(1)} from ${from([...added, ...take])}`);
         }
         // one at a time, the next sync asks about the next one
         setQuestion(ahead.length ? { place: ahead[0], device: ahead[0].device ?? device } : null);

@@ -1,6 +1,6 @@
 import { load } from "@tauri-apps/plugin-store";
 import { defaultSettings, Settings } from "../settings";
-import { listNovelPlaces, saveNovel, takeNovelPlace, tickChaptersBefore } from "../library/db";
+import { listNovelPlaces, saveNovel, takeNovelPlace, takeTicks } from "../library/db";
 import { sources } from "../sources";
 import { downloadCover } from "../library/covers";
 import { loadSyncFile, saveSyncFile } from "./drive";
@@ -86,7 +86,7 @@ async function syncOnce(settings?: Settings) {
   const mine = (await listNovelPlaces()).map((place) => ({ ...place, device: me }));
   const { take, ahead, changed, file: novels } = mergePlaces(mine, file?.novels ?? [], keep);
   for (const place of take) await takeNovelPlace(place);
-  if (take.length) await tickChaptersBefore(take);
+  if (take.length) await takeTicks(take);
   const added = await addMissing(missingHere(mine, novels));
   if (file) {
     for (const listener of listeners) listener({ take, ahead, added, device: file.device });
@@ -103,22 +103,36 @@ async function syncOnce(settings?: Settings) {
   return take;
 }
 
+// A few per sync, so a fresh device with 30 novels doesn't keep the Go/Stay question waiting behind 30 site trips.
+// The rest come in on the next syncs, a minute apart
+const ADD_PER_SYNC = 5;
+// When a novel last failed to add. A site that's down gets asked again after 30 minutes, not every sync.
+// Only in memory: restarting the app tries once more, which is fine
+const RETRY_AFTER = 30 * 60 * 1000;
+const failedAt = new Map<string, number>();
+
 // Novels your other device has and this one doesn't: fetch each one from its site and add it, place and all.
-// One that fails (offline, site down) is still missing next sync, so it just gets tried again then.
+// One that fails (offline, site down) is still missing next sync, so it's tried again once RETRY_AFTER has passed.
 // There's no Remove button yet, so a novel in Drive always comes back. Remove will need a "removed" marker in the file
 async function addMissing(missing: NovelPlace[]) {
   const added: NovelPlace[] = [];
-  for (const place of missing) {
-    const source = sources.find((s) => s.id === place.source);
-    if (!source) continue; // this device doesn't have that source, Drive keeps the novel until it does
+  const due = missing.filter(
+    (place) =>
+      // a source this device doesn't have: skipped, Drive keeps the novel until it does
+      sources.some((s) => s.id === place.source) && Date.now() - (failedAt.get(keyOf(place)) ?? 0) > RETRY_AFTER,
+  );
+  for (const place of due.slice(0, ADD_PER_SYNC)) {
+    const source = sources.find((s) => s.id === place.source)!;
     try {
       const novel = await source.parseNovel(place.path);
       const id = await saveNovel(source.id, novel);
       if (novel.cover) downloadCover(`novel-${id}`, novel.cover).catch(console.error);
       await takeNovelPlace(place); // same place, list and time as the other device, so the next sync sees no change
-      await tickChaptersBefore([place]);
+      await takeTicks([place]);
       added.push(place);
+      failedAt.delete(keyOf(place));
     } catch (err) {
+      failedAt.set(keyOf(place), Date.now());
       console.error(`Couldn't add ${place.name} from your other device:`, err);
     }
   }
@@ -128,7 +142,7 @@ async function addMissing(missing: NovelPlace[]) {
 // Go on the sync bar: take the other device's place, and tell the Reader so it jumps there if that novel is open
 export async function goThere(place: NovelPlace, device: string) {
   await takeNovelPlace(place);
-  await tickChaptersBefore([place]);
+  await takeTicks([place]);
   for (const listener of listeners) listener({ take: [place], ahead: [], added: [], device });
 }
 
