@@ -108,7 +108,7 @@ function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
   }, [found, reload]);
 
   // only when it took or added something: a Go/Stay question alone changes nothing here, and it fires every minute
-  useEffect(() => watchSync(({ take, added }) => take.length + added.length > 0 && setReload((n) => n + 1)), []);
+  useEffect(() => watchSync(({ take, added, books }) => take.length + added.length + books.length > 0 && setReload((n) => n + 1)), []);
 
   // Makes this device match your other one. The sync (which ticks the novels it moved) is instant, so the
   // tiles update straight away. Then the slow part, one trip to each novel's site for new chapters and its

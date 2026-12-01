@@ -10,6 +10,7 @@ import type { FoliateBook, FoliateView, RelocateDetail } from "../../foliate";
 import { makeNovelBook, type NovelBook } from "../../library/novelBook";
 import Contents from "./Contents.tsx";
 import {
+  getBook,
   getChapters,
   getNovel,
   markReadBefore,
@@ -117,10 +118,21 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
   }, []);
 
   // A sync brought in a newer place for the novel that's open (you read on, on another device), so go there,
-  // and redraw the contents list's ticks, which came with it (takeTicks has already saved them by now)
+  // and redraw the contents list's ticks, which came with it (takeTicks has already saved them by now).
+  // Same for an open EPUB, its place and ticks come in books
   useEffect(
     () =>
-      watchSync(async ({ take }) => {
+      watchSync(async ({ take, books }) => {
+        const openBookId = bookIdRef.current;
+        if (openBookId && books.length) {
+          const row = await getBook(openBookId);
+          const book = books.find((b) => b.key === row?.key);
+          // the same check as below, you may have opened something else while that loaded
+          if (!book || bookIdRef.current !== openBookId) return;
+          if (book.position) viewRef.current?.goTo(book.position);
+          setReadChapters(new Set(book.read));
+          return;
+        }
         const open = novelRef.current;
         if (!open || !take.length) return;
         const novel = await getNovel(open.novelId);
@@ -187,6 +199,9 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     await store.set("lastBookId", id);
     await markBookOpened(id);
     await openBook(loaded.book, loaded.row.position ?? undefined);
+    // sync now instead of within the minute, so if you read on elsewhere it jumps there before you turn a page here.
+    // After openBook, so the book is on screen for the jump
+    syncNow().catch(console.error);
     return loaded.row.title;
   }
 
@@ -315,6 +330,12 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     feet[feet.length - 1].textContent = [place, progress, left].filter((part) => part !== "").join(" · ");
   }
 
+  // every move restarts the 10 second wait, so your place goes out once you stop scrolling, not on every page
+  function syncSoon() {
+    clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => syncNow().catch(console.error), 10_000);
+  } 
+
   async function openBook(book: File | FoliateBook, position?: string) {
     const container = containerRef.current;
     if (!container) return;
@@ -342,11 +363,12 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
         const finished = finishedChapter(lastIndexRef.current, index);
         lastIndexRef.current = index;
         if (finished !== null) markRead(novel.chapters[finished].number, true);
-        // every move restarts the 10 second wait, so your place goes out once you stop scrolling, not on every page
-        clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = window.setTimeout(() => syncNow().catch(console.error), 10_000);
+        syncSoon();
       } else {
-        if (bookIdRef.current) saveBookPosition(bookIdRef.current, e.detail.cfi);
+        // only a page you turned yourself counts as reading on (see saveBookPosition)
+        const moved = e.detail.reason === "page" || e.detail.reason === "snap" || e.detail.reason === "scroll";
+        if (bookIdRef.current) saveBookPosition(bookIdRef.current, e.detail.cfi, moved);
+        if (moved) syncSoon();
         const index = tocHrefsRef.current.indexOf(e.detail.tocItem?.href ?? "");
         if (index < 0) return;
         const finished = finishedChapter(lastIndexRef.current, index);

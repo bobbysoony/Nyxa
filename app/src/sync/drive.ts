@@ -3,6 +3,7 @@ import { accessToken, SignInError } from "./google";
 import { Settings } from "../settings";
 import type { NovelPlace } from "./places";
 import { describeSync } from "./summary";
+import type { BookPlace } from "./book";
 
 const FILES = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
@@ -13,8 +14,8 @@ const SUMMARY = "What's synced.txt";
 const FOLDER = "Nyxa sync";
 const FOLDER_TYPE = "application/vnd.google-apps.folder";
 
-// What goes in the file. novels is missing in a file saved before lesson 26d, so it's optional
-export type SyncFile = { savedAt: number; device: string; settings: Settings; novels?: NovelPlace[] };
+// What goes in the file. novels is missing in older files, so it's optional
+export type SyncFile = { savedAt: number; device: string; settings: Settings; novels?: NovelPlace[]; books?: BookPlace[] };
 
 // Every Drive request goes through here so the token and the error checks are in one place
 type DriveInit = { method?: string; headers?: Record<string, string>; body?: string };

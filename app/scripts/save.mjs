@@ -13,7 +13,7 @@ if (!message) {
 const git = (folder, ...args) => execFileSync("git", args, { cwd: folder, encoding: "utf8" }).trim();
 const run = (folder, ...args) => execFileSync("git", args, { cwd: folder, stdio: "inherit" });
 
-// 1. Your fork. Never commit on a detached HEAD (lesson 18c).
+// 1. Your fork. Never commit on a detached HEAD.
 const branch = git("foliate-js", "branch", "--show-current");
 if (branch !== "nyxa") {
   console.error(`foliate-js is on "${branch || "no branch"}", not nyxa. Run: cd foliate-js, then git switch nyxa`);

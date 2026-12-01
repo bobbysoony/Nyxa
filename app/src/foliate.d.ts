@@ -10,6 +10,8 @@ export type TocItem = {
 
 export type RelocateDetail = {
   cfi: string;
+  // why it moved: "page", "snap" or "scroll" when you did it, "anchor" or "navigation" when Nyxa did (our foliate change)
+  reason?: string;
   fraction?: number;
   tocItem?: TocItem;
   range?: Range;

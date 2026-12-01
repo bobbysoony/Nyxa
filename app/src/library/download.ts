@@ -112,7 +112,7 @@ export async function startWaiting() {
 
 // Marks the next `count` chapters of a novel that aren't downloaded as 'waiting'.
 // Ones already waiting are skipped, so pressing Download again queues the next lot. Failed ones get another go.
-// With `onlyNew`, only chapters an update check found that you haven't read (lesson 23b).
+// With `onlyNew`, only chapters an update check found that you haven't read.
 export async function queueChapters(novelId: number, count: number, onlyNew = false) {
   const db = await getDb();
   await db.execute(

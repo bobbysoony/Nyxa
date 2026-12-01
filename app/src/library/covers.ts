@@ -27,7 +27,7 @@ export async function saveCover(name: string, image: Blob) {
   await writeFile(`covers/${name}.jpg`, new Uint8Array(await small.arrayBuffer()), appData);
 }
 
-// A web novel's cover comes from its site, through lesson 11's fetchApi.
+// A web novel's cover comes from its site, through fetchApi.
 export async function downloadCover(name: string, url: string) {
   const response = await fetchApi(url);
   if (response.ok) await saveCover(name, await response.blob());

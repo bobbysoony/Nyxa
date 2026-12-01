@@ -4,6 +4,7 @@ import { toList, type List } from "./lists";
 import { shouldComplete, shouldPause, toStatus, type Status } from "./status";
 import type { NovelPlace } from "../sync/places";
 import { fromRanges, toRanges } from "../sync/ticks";
+import type { BookPlace } from "../sync/book";
 
 export type NovelRow = {
   id: number;
@@ -66,7 +67,7 @@ export async function saveNovel(source: string, novel: SourceNovel) {
 
 // Saving 2,000 chapters one at a time would be 2,000 trips to Rust.
 // Instead we send them in batches of 100 rows per INSERT.
-// Numbers start at `first`. foundAt is when an update check found them (lesson 21).
+// Numbers start at `first`. foundAt is when an update check found them.
 export async function saveChapterList(
   novelId: number,
   chapters: ChapterItem[],
@@ -243,7 +244,7 @@ async function ticksChanged(novelId: number) {
 }
 
 // Copies the read ticks that came with places from your other device. Keeps their time, like takeNovelPlace.
-// Files from before 26d3b have no ticks, so for those every chapter before the place counts as read.
+// Older sync files have no ticks, so for those every chapter before the place counts as read.
 // moveIfFinished moves a novel you finished on the other device to Completed
 export async function takeTicks(places: NovelPlace[]) {
   const db = await getDb();
@@ -336,6 +337,7 @@ export type BookRow = {
   read: string;
   chapters: number;
   opened_at: number | null;
+  changed_at: number;
 };
 
 export async function getBook(id: number) {
@@ -363,9 +365,15 @@ export async function saveBook(key: string, file: string, title: string) {
   return rows[0].id;
 }
 
-export async function saveBookPosition(id: number, position: string) {
+// moved = you turned the page yourself. Only that gives the book a new time for sync.
+// Opening it or jumping to a synced place lands on a slightly different spot on each screen,
+// and that mustn't look like you read on, or two devices would keep sending it back and forth
+export async function saveBookPosition(id: number, position: string, moved: boolean) {
   const db = await getDb();
-  await db.execute("UPDATE books SET position = $1 WHERE id = $2", [position, id]);
+  await db.execute(
+    "UPDATE books SET position = $1, changed_at = CASE WHEN $3 THEN $4 ELSE changed_at END WHERE id = $2",
+    [position, id, moved ? 1 : 0, Date.now()],
+  );
 }
 
 export async function markBookOpened(id: number) {
@@ -383,9 +391,40 @@ export async function saveBookChapters(id: number, chapters: number) {
   await db.execute("UPDATE books SET chapters = $1 WHERE id = $2", [chapters, id]);
 }
 
+// Ticks are a change too, so they get a new time.
+// The read != part skips it when nothing changed, like when a book opens with the ticks it already had
 export async function saveBookRead(id: number, read: number[]) {
   const db = await getDb();
-  await db.execute("UPDATE books SET read = $1 WHERE id = $2", [JSON.stringify(read), id]);
+  await db.execute("UPDATE books SET read = $1, changed_at = $3 WHERE id = $2 AND read != $1", [
+    JSON.stringify(read),
+    id,
+    Date.now(),
+  ]);
+}
+
+// Every book's place and ticks, ready for the sync file
+export async function listBookPlaces(): Promise<BookPlace[]> {
+  const db = await getDb();
+  const rows = await db.select<BookRow[]>("SELECT * FROM books");
+  return rows.map((row) => ({
+    key: row.key,
+    title: row.title,
+    position: row.position,
+    read: JSON.parse(row.read),
+    changedAt: row.changed_at,
+  }));
+}
+
+// Copies a newer place from your other device, keeping its time like takeNovelPlace.
+// A book this device doesn't have just changes nothing
+export async function takeBookPlace(book: BookPlace) {
+  const db = await getDb();
+  await db.execute("UPDATE books SET position = $1, read = $2, changed_at = $3 WHERE key = $4", [
+    book.position,
+    JSON.stringify(book.read),
+    book.changedAt,
+    book.key,
+  ]);
 }
 
 // just the two numbers on the Updates and Notifications tabs, without loading every novel

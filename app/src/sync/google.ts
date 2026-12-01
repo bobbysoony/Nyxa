@@ -162,7 +162,7 @@ function forgetPass(token: string) {
 async function phoneSignIn(): Promise<GoogleAccount> {
   account = null; // so a sign-in that fails leaves you signed out, not half in
   let token = await phonePass(false);
-  // Android can hand back a pass Google already killed (like after signing out on an older copy of this lesson),
+  // Android can hand back a pass Google already killed (like after signing out on an older version of Nyxa),
   // so if Google turns it down, throw it away and ask once more
   const { name, email } = await whoIs(token).catch(async () => {
     await forgetPass(token);

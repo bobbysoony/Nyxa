@@ -102,7 +102,7 @@ export async function moveOldBooks() {
       const read = new Set<number>([...JSON.parse(older?.read ?? "[]"), ...(ticks ?? [])]);
       await saveBookRead(id, [...read]);
       if (last?.file === file) {
-        await saveBookPosition(id, last.position);
+        await saveBookPosition(id, last.position, false);
         await store.set("lastBookId", id);
       }
       await store.delete(`read ${file}`);

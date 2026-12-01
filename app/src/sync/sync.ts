@@ -1,20 +1,20 @@
 import { load } from "@tauri-apps/plugin-store";
 import { defaultSettings, Settings } from "../settings";
-import { listNovelPlaces, saveNovel, takeNovelPlace, takeTicks } from "../library/db";
+import { listBookPlaces, listNovelPlaces, saveNovel, takeBookPlace, takeNovelPlace, takeTicks } from "../library/db";
 import { sources } from "../sources";
 import { downloadCover } from "../library/covers";
 import { loadSyncFile, saveSyncFile } from "./drive";
 import { googleReady, restoreSignIn, SignInError } from "./google";
 import { keyOf, mergePlaces, missingHere, type NovelPlace } from "./places";
 import { deviceName } from "./device";
+import { mergeBooks, type BookPlace } from "./book";
 
 let running: Promise<NovelPlace[]> | null = null;
 
 // What a sync brought in from another device: the places it took, the ones further along that need
 // a Go or Stay (see mergePlaces), the novels it added from your other device,
-// and which device saved the file (each place also says which device moved it)
-export type Synced = { take: NovelPlace[]; ahead: NovelPlace[]; added: NovelPlace[]; device: string };
-
+// the EPUB places it took, and which device saved the file (each place also says which device moved it)
+export type Synced = { take: NovelPlace[]; ahead: NovelPlace[]; added: NovelPlace[]; books: BookPlace[]; device: string };
 // Novels you said Stay to, so the next sync sends your place instead of asking again
 const keepMine = new Set<string>();
 
@@ -88,15 +88,19 @@ async function syncOnce(settings?: Settings) {
   for (const place of take) await takeNovelPlace(place);
   if (take.length) await takeTicks(take);
   const added = await addMissing(missingHere(mine, novels));
+  const myBooks = (await listBookPlaces()).map((book) => ({ ...book, device: me }));
+  const books = mergeBooks(myBooks, file?.books ?? []);
+  for (const book of books.take) await takeBookPlace(book);
   if (file) {
-    for (const listener of listeners) listener({ take, ahead, added, device: file.device });
+    for (const listener of listeners) listener({ take, ahead, added, books: books.take, device: file.device });
   }
-  if (!file || settings || changed) {
+  if (!file || settings || changed || books.changed) {
     await saveSyncFile({
       savedAt: Date.now(),
       device: me,
       settings: settings ?? file?.settings ?? (await savedSettings()),
       novels,
+      books: books.file,
     });
   }
   for (const key of keep) keepMine.delete(key);
@@ -143,7 +147,7 @@ async function addMissing(missing: NovelPlace[]) {
 export async function goThere(place: NovelPlace, device: string) {
   await takeNovelPlace(place);
   await takeTicks([place]);
-  for (const listener of listeners) listener({ take: [place], ahead: [], added: [], device });
+  for (const listener of listeners) listener({ take: [place], ahead: [], added: [], books: [], device });
 }
 
 // Stay on the sync bar: send this device's place to Drive as the one to keep

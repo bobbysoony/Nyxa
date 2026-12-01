@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 const git = (folder, ...args) => execFileSync("git", args, { cwd: folder, encoding: "utf8" }).trim();
 const run = (folder, ...args) => execFileSync("git", args, { cwd: folder, stdio: "inherit" });
 
-// Check first, so we never stop halfway with only one repo pulled (lesson 18c).
+// Check first, so we never stop halfway with only one repo pulled.
 const branch = git("foliate-js", "branch", "--show-current");
 if (branch !== "nyxa") {
   console.error(`foliate-js is on "${branch || "no branch"}", not nyxa. Run: cd foliate-js, then git switch nyxa`);

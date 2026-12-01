@@ -11,7 +11,7 @@ vi.mock("./google", () => ({
   SignInError: class extends Error {},
 }));
 vi.mock("./device", () => ({ deviceName: async () => "PC" }));
-vi.mock("../library/db", () => ({ listNovelPlaces: async () => [] }));
+vi.mock("../library/db", () => ({ listNovelPlaces: async () => [], listBookPlaces: async () => [] }));
 
 const file = { savedAt: 1, device: "PC", settings: defaultSettings, novels: [] };
 
