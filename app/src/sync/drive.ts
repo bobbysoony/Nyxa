@@ -4,6 +4,7 @@ import { Settings } from "../settings";
 import type { NovelPlace } from "./places";
 import { describeSync } from "./summary";
 import type { BookPlace } from "./book";
+import type { SettingTimes } from "./look";
 
 const FILES = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
@@ -19,8 +20,9 @@ const FOLDER_TYPE = "application/vnd.google-apps.folder";
 export type SyncFile = {
   savedAt: number;
   device: string;
-  settings: Settings;
+  settings: Partial<Settings>;
   settingsAt?: number;
+  settingTimes?: SettingTimes;
   novels?: NovelPlace[];
   books?: BookPlace[];
 };

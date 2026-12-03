@@ -1,5 +1,3 @@
-import { load } from "@tauri-apps/plugin-store";
-import { defaultSettings, Settings } from "../settings";
 import { listBookPlaces, listNovelPlaces, saveNovel, takeBookPlace, takeNovelPlace, takeTicks } from "../library/db";
 import { sources } from "../sources";
 import { downloadCover } from "../library/covers";
@@ -8,7 +6,7 @@ import { googleReady, restoreSignIn, SignInError } from "./google";
 import { keyOf, mergePlaces, missingHere, type NovelPlace } from "./places";
 import { deviceName } from "./device";
 import { mergeBooks, type BookPlace } from "./book";
-import { lookOf } from "./look";
+import { syncReadingSettings } from "./settingsStore";
 
 let running: Promise<NovelPlace[]> | null = null;
 
@@ -78,47 +76,83 @@ export function syncNow(): Promise<NovelPlace[]> {
     .finally(() => (running = null)));
 }
 
+let syncTimer: ReturnType<typeof setTimeout> | undefined;
+let waitingForSync = false;
+
+export function scheduleSync() {
+  clearTimeout(syncTimer);
+
+  syncTimer = setTimeout(() => {
+    if (!running) {
+      syncNow().catch(console.error);
+      return;
+    }
+
+    if (waitingForSync) return;
+    waitingForSync = true;
+
+    const checkAgain = () => {
+      waitingForSync = false;
+      scheduleSync();
+    };
+
+    running.then(checkAgain, checkAgain);
+  }, 300);
+}
+
 async function syncOnce() {
   if (!googleReady || !(await restoreSignIn())) return null;
 
   const file = await loadSyncFile();
-  const keep = new Set(keepMine); // only the Stays made before this sync started count as done after it
-  // each of this device's places says it came from here, so with 3 devices the bar names the one that moved it
+  const look = await syncReadingSettings(file);
+  const keep = new Set(keepMine);
   const me = await deviceName();
-  const mine = (await listNovelPlaces()).map((place) => ({ ...place, device: me }));
-  const { take, ahead, changed, file: novels } = mergePlaces(mine, file?.novels ?? [], keep);
+
+  const mine = (await listNovelPlaces()).map(place => ({
+    ...place,
+    device: me,
+  }));
+  const { take, ahead, changed, file: novels } = mergePlaces(
+    mine, file?.novels ?? [], keep
+  );
+
   for (const place of take) await takeNovelPlace(place);
   if (take.length) await takeTicks(take);
-  const added = await addMissing(missingHere(mine, novels));
-  const myBooks = (await listBookPlaces()).map((book) => ({ ...book, device: me }));
+
+  const myBooks = (await listBookPlaces()).map(book => ({
+    ...book,
+    device: me,
+  }));
   const books = mergeBooks(myBooks, file?.books ?? []);
   for (const book of books.take) await takeBookPlace(book);
-  // The look: newest wins, like a book. settingsAt is when you last changed it (App sets it)
-  const store = await load("nyxa.json");
-  let settings = { ...defaultSettings, ...(await store.get<Settings>("settings")) };
-  const myAt = (await store.get<number>("settingsAt")) ?? 0;
-  const theirAt = file?.settingsAt ?? 0;
-  const look = !!file && theirAt > myAt;
-  if (file && look) {
-    // only their look, so this device keeps its own font size, margins and fixes
-    settings = { ...settings, ...lookOf({ ...defaultSettings, ...file.settings }) };
-    await store.set("settings", settings);
-    await store.set("settingsAt", theirAt);
+
+  try {
+    if (!file || changed || books.changed || look.upload) {
+      await saveSyncFile({
+        savedAt: Date.now(),
+        device: me,
+        settings: look.shared,
+        settingTimes: look.stamps,
+        settingsAt: Math.max(0, ...Object.values(look.stamps)),
+        novels,
+        books: books.file,
+      });
+    }
+    for (const key of keep) keepMine.delete(key);
+  } finally {
+    const added = await addMissing(missingHere(mine, novels));
+    if (file) {
+      for (const listener of listeners) {
+        listener({
+          take, ahead, added,
+          books: books.take,
+          look: look.received,
+          device: file.device,
+        });
+      }
+    }
   }
-  if (file) {
-    for (const listener of listeners) listener({ take, ahead, added, books: books.take, look, device: file.device });
-  }
-  if (!file || changed || books.changed || myAt > theirAt) {
-    await saveSyncFile({
-      savedAt: Date.now(),
-      device: me,
-      settings,
-      settingsAt: Math.max(myAt, theirAt),
-      novels,
-      books: books.file,
-    });
-  }
-  for (const key of keep) keepMine.delete(key);
+
   return take;
 }
 

@@ -1,5 +1,6 @@
 import type { SyncFile } from "./drive";
 import { fromRanges } from "./ticks";
+import { preferences, preferenceLabels } from "./look";
 
 // The sync file as plain text, for you to open in Drive and read. Nyxa never reads it back,
 // it only ever reads the .json, so this can say things however reads best
@@ -26,20 +27,24 @@ export function describeSync(data: SyncFile) {
       `  Last moved: ${when(novel.changedAt)}${novel.device ? ` on ${novel.device}` : ""}`,
     );
   }
-  lines.push(
-    "",
-    "SETTINGS",
-    `  Font: ${settings.font}`,
-    `  Font size: ${settings.fontSize}`,
-    `  Line height: ${settings.lineHeight}`,
-    `  Paragraph gap: ${settings.paragraphGap}`,
-    `  Margin: ${settings.margin}`,
-    `  Theme: ${settings.theme}`,
-    `  Reading mode: ${settings.readingMode}`,
-    `  Reading speed: ${settings.wordsPerMinute} words a minute`,
-    `  Show time left: ${settings.showTimeLeft ? "yes" : "no"}`,
-    `  Hidden lines: ${settings.filters.length + settings.novelFilters.length}`,
-    `  Word swaps: ${settings.swaps.length}`,
-  );
+  lines.push("", "SETTINGS");
+
+  for (const key of preferences) {
+    const value = settings[key];
+    if (value === undefined) continue;
+
+    let display = String(value);
+    if (key === "wordsPerMinute") display = `${value} words a minute`;
+    if (typeof value === "boolean") display = value ? "yes" : "no";
+
+    lines.push(`  ${preferenceLabels[key]}: ${display}`);
+  }
+
+  if (settings.filters || settings.novelFilters) {
+    const count = (settings.filters?.length ?? 0) +
+      (settings.novelFilters?.length ?? 0);
+    lines.push(`  Hidden lines: ${count}`);
+  }
+  if (settings.swaps) lines.push(`  Word swaps: ${settings.swaps.length}`);
   return lines.join("\n") + "\n";
 }

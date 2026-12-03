@@ -178,6 +178,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     if (!view?.renderer) return;
     // Before setStyles: it re-lays out the page around the paragraph you're on, hidden ones included.
     for (const { doc } of view.renderer.getContents()) applyMyFixes(doc);
+    const settings = settingsRef.current;
     view.renderer.setStyles?.(makeBookCSS(settings));
     view.renderer.setAttribute("gap", `${settings.margin}%`);
     view.renderer.setAttribute("flow", settings.readingMode);

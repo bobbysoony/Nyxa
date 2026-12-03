@@ -2,6 +2,7 @@ import { useState } from "react";
 import Icon from "./Icon";
 import GoogleSignIn from "./GoogleSignIn";
 import DriveSync from "./DriveSync";
+import SyncSettings from "./SyncSettings";
 import "./AccountMenu.css";
 
 // The profile icon at the top right, pressing it opens a small menu with your account stuff in it
@@ -22,6 +23,7 @@ function AccountMenu() {
           <GoogleSignIn>
             <DriveSync />
           </GoogleSignIn>
+          <SyncSettings />
         </div>
       )}
     </div>

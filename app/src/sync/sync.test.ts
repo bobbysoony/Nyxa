@@ -22,6 +22,7 @@ const file: SyncFile = { savedAt: 1, device: "PC", settings: defaultSettings, no
 
 beforeEach(() => {
   vi.resetAllMocks();
+  saved.clear();
   vi.mocked(restoreSignIn).mockResolvedValue({
     name: "Reader", email: "", accessToken: "", refreshToken: "", expiresAt: 0,
   });

@@ -4,7 +4,7 @@ import { load } from "@tauri-apps/plugin-store";
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import Browse from "./screens/browse/Browse";
 import Library from "./screens/library/Library";
-import { defaultSettings, Settings, getTheme } from "./settings";
+import { type Settings, getTheme } from "./settings";
 import { Place, browse, goBack, goTo, library, notifications, reader, updates } from "./places";
 import Updates from "./screens/updates/Updates";
 import Notifications from "./components/Notifications";
@@ -15,8 +15,15 @@ import DownloadBar from "./components/DownloadBar";
 import SyncBar from "./components/SyncBar";
 import AccountMenu from "./components/AccountMenu";
 import { retryFailed, startWaiting } from "./library/download";
-import { syncNow, watchSync } from "./sync/sync";
+import { scheduleSync, syncNow } from "./sync/sync";
 import { sameLook } from "./sync/look";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  editReadingSettings,
+  getReadingSettings,
+  watchReadingSettings,
+} from "./sync/settingsStore";
+
 const Reader = lazy(() => import("./screens/reader/Reader"));
 
 function App() {
@@ -27,27 +34,35 @@ function App() {
   const [fresh, setFresh] = useState(0);
   const [notices, setNotices] = useState(0);
   const latestPlaces = useRef(places); // lets the once-only Back listeners see the current pile
+  const settingsRevision = useRef(0);
 
   useEffect(() => {
-    loadSettings();
-    checkOnOpen();
-    startWaiting(); // finish downloads that were still queued when Nyxa last closed
+    refreshSettings();
+    return watchReadingSettings(refreshSettings);
   }, []);
 
-  // a sync took your other device's look and saved it, so show it here too
-  useEffect(() => watchSync(({ look }) => look && loadSettings()), []);
-
-  // Sync when Nyxa opens, whenever you switch away from it or back to it,
-  // and every minute while it's on screen, so reading on your phone shows up on a PC that's just sitting open
   useEffect(() => {
-    const sync = () => syncNow().catch(console.error);
-    sync();
-    document.addEventListener("visibilitychange", sync);
+    checkOnOpen();
+    startWaiting();
+  }, []);
+
+  useEffect(() => {
+    scheduleSync();
+  }, [place.screen]);
+
+  useEffect(() => {
+    document.addEventListener("visibilitychange", scheduleSync);
+    const focusListener = getCurrentWindow().onFocusChanged(scheduleSync);
+
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") sync();
+      if (document.visibilityState === "visible") {
+        syncNow().catch(console.error);
+      }
     }, 60_000);
+
     return () => {
-      document.removeEventListener("visibilitychange", sync);
+      document.removeEventListener("visibilitychange", scheduleSync);
+      focusListener.then(unlisten => unlisten()).catch(console.error);
       clearInterval(timer);
     };
   }, []);
@@ -110,18 +125,23 @@ function App() {
     if (result && result.failed < result.total) await store.set("lastCheck", Date.now());
   }
 
-  async function loadSettings() {
-    const store = await load("nyxa.json");
-    const saved = await store.get<Settings>("settings");
-    setSettings({ ...defaultSettings, ...saved });
+  function refreshSettings() {
+    const revision = ++settingsRevision.current;
+
+    getReadingSettings().then(value => {
+      if (settingsRevision.current === revision) setSettings(value);
+    }).catch(console.error);
   }
 
-  async function changeSettings(newSettings: Settings) {
-    setSettings(newSettings);
-    const store = await load("nyxa.json");
-    await store.set("settings", newSettings);
-    // a new look gets a new time, so the next sync sends it to your other devices
-    if (settings && !sameLook(settings, newSettings)) await store.set("settingsAt", Date.now());
+  async function changeSettings(next: Settings) {
+    if (!settings) return;
+
+    const revision = ++settingsRevision.current;
+    setSettings(next);
+
+    const edit = await editReadingSettings(settings, next);
+    if (settingsRevision.current === revision) setSettings(edit.settings);
+    if (edit.sharedEdit) scheduleSync();
   }
 
   function go(next: Place) {
