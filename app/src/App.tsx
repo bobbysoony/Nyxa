@@ -16,7 +16,6 @@ import SyncBar from "./components/SyncBar";
 import AccountMenu from "./components/AccountMenu";
 import { retryFailed, startWaiting } from "./library/download";
 import { scheduleSync, syncNow } from "./sync/sync";
-import { sameLook } from "./sync/look";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   editReadingSettings,
