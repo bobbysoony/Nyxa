@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { defaultSettings } from "../settings";
-import { loadSyncFile, saveSyncFile } from "./drive";
+import { loadSyncFile, saveSyncFile, type SyncFile } from "./drive";
 import { restoreSignIn } from "./google";
 import { syncNow, watchSyncStatus } from "./sync";
 
@@ -12,8 +12,13 @@ vi.mock("./google", () => ({
 }));
 vi.mock("./device", () => ({ deviceName: async () => "PC" }));
 vi.mock("../library/db", () => ({ listNovelPlaces: async () => [], listBookPlaces: async () => [] }));
+// a pretend nyxa.json, emptied before each test
+const saved = new Map<string, unknown>();
+vi.mock("@tauri-apps/plugin-store", () => ({
+  load: async () => ({ get: async (key: string) => saved.get(key), set: async (key: string, value: unknown) => void saved.set(key, value) }),
+}));
 
-const file = { savedAt: 1, device: "PC", settings: defaultSettings, novels: [] };
+const file: SyncFile = { savedAt: 1, device: "PC", settings: defaultSettings, novels: [] };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -23,34 +28,29 @@ beforeEach(() => {
   vi.mocked(loadSyncFile).mockResolvedValue(file);
 });
 
-test("a manual save during a background check waits and writes the requested settings", async () => {
-  let release!: (value: typeof file) => void;
-  vi.mocked(loadSyncFile).mockReturnValueOnce(new Promise<typeof file>((resolve) => { release = resolve; }));
-  const background = syncNow();
-  const settings = { ...defaultSettings, fontSize: 30 };
-  const save = syncNow(settings);
-  await vi.waitFor(() => expect(loadSyncFile).toHaveBeenCalledTimes(1));
-  expect(saveSyncFile).not.toHaveBeenCalled();
-  release(file);
-  await Promise.all([background, save]);
-  expect(saveSyncFile).toHaveBeenCalledTimes(1);
-  expect(saveSyncFile).toHaveBeenCalledWith(expect.objectContaining({ settings }));
-});
-
-test("a signed-out manual save reports failure while background checks stay quiet", async () => {
-  vi.mocked(restoreSignIn).mockResolvedValue(null);
+test("a newer look from your other device comes in, but your font size stays", async () => {
+  saved.set("settings", { ...defaultSettings, fontSize: 30 });
+  saved.set("settingsAt", 100);
+  vi.mocked(loadSyncFile).mockResolvedValue({ ...file, settings: { ...defaultSettings, theme: "sepia", fontSize: 12 }, settingsAt: 200 });
   await syncNow();
-  await expect(syncNow(defaultSettings)).rejects.toThrow("Sign in");
+  expect(saved.get("settings")).toMatchObject({ theme: "sepia", fontSize: 30 });
+  expect(saved.get("settingsAt")).toBe(200);
   expect(saveSyncFile).not.toHaveBeenCalled();
 });
 
-test("a queued Save still uploads when the background read fails", async () => {
-  vi.mocked(loadSyncFile).mockRejectedValueOnce(new Error("temporary failure"));
-  const background = syncNow();
-  const save = syncNow(defaultSettings);
-  await expect(background).rejects.toThrow("temporary failure");
-  await expect(save).resolves.toEqual([]);
-  expect(saveSyncFile).toHaveBeenCalledOnce();
+test("a newer look here goes to Drive with its time", async () => {
+  saved.set("settings", { ...defaultSettings, theme: "light" });
+  saved.set("settingsAt", 300);
+  vi.mocked(loadSyncFile).mockResolvedValue({ ...file, settingsAt: 200 });
+  await syncNow();
+  expect(saveSyncFile).toHaveBeenCalledWith(expect.objectContaining({ settingsAt: 300, settings: expect.objectContaining({ theme: "light" }) }));
+});
+
+test("the same look time on both writes nothing", async () => {
+  saved.set("settingsAt", 200);
+  vi.mocked(loadSyncFile).mockResolvedValue({ ...file, settingsAt: 200 });
+  await syncNow();
+  expect(saveSyncFile).not.toHaveBeenCalled();
 });
 
 test("signed-out background checks clear the previous sync status", async () => {

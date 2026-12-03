@@ -15,7 +15,8 @@ import DownloadBar from "./components/DownloadBar";
 import SyncBar from "./components/SyncBar";
 import AccountMenu from "./components/AccountMenu";
 import { retryFailed, startWaiting } from "./library/download";
-import { syncNow } from "./sync/sync";
+import { syncNow, watchSync } from "./sync/sync";
+import { sameLook } from "./sync/look";
 const Reader = lazy(() => import("./screens/reader/Reader"));
 
 function App() {
@@ -32,6 +33,9 @@ function App() {
     checkOnOpen();
     startWaiting(); // finish downloads that were still queued when Nyxa last closed
   }, []);
+
+  // a sync took your other device's look and saved it, so show it here too
+  useEffect(() => watchSync(({ look }) => look && loadSettings()), []);
 
   // Sync when Nyxa opens, whenever you switch away from it or back to it,
   // and every minute while it's on screen, so reading on your phone shows up on a PC that's just sitting open
@@ -116,6 +120,8 @@ function App() {
     setSettings(newSettings);
     const store = await load("nyxa.json");
     await store.set("settings", newSettings);
+    // a new look gets a new time, so the next sync sends it to your other devices
+    if (settings && !sameLook(settings, newSettings)) await store.set("settingsAt", Date.now());
   }
 
   function go(next: Place) {
@@ -152,7 +158,7 @@ function App() {
           Notifications{notices ? ` (${notices})` : ""}
         </button>
       </nav>
-      <AccountMenu settings={settings} onSettingsChange={changeSettings} />
+      <AccountMenu />
       <DownloadBar />
       <SyncBar />
       {import.meta.env.DEV && <Fps />}

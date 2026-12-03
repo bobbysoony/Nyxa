@@ -8,13 +8,23 @@ import { googleReady, restoreSignIn, SignInError } from "./google";
 import { keyOf, mergePlaces, missingHere, type NovelPlace } from "./places";
 import { deviceName } from "./device";
 import { mergeBooks, type BookPlace } from "./book";
+import { lookOf } from "./look";
 
 let running: Promise<NovelPlace[]> | null = null;
 
 // What a sync brought in from another device: the places it took, the ones further along that need
 // a Go or Stay (see mergePlaces), the novels it added from your other device,
-// the EPUB places it took, and which device saved the file (each place also says which device moved it)
-export type Synced = { take: NovelPlace[]; ahead: NovelPlace[]; added: NovelPlace[]; books: BookPlace[]; device: string };
+// the EPUB places it took, whether it took your other device's look,
+// and which device saved the file (each place also says which device moved it)
+export type Synced = {
+  take: NovelPlace[];
+  ahead: NovelPlace[];
+  added: NovelPlace[];
+  books: BookPlace[];
+  look: boolean;
+  device: string;
+};
+
 // Novels you said Stay to, so the next sync sends your place instead of asking again
 const keepMine = new Set<string>();
 
@@ -50,16 +60,10 @@ function syncError(err: unknown) {
   return err instanceof SignInError ? err.message : "Couldn't reach your Google Drive";
 }
 
-// Pass settings to send yours too (Save to Drive). Without them the file keeps the settings it has.
 // Hands back the places it took from your other device
-export function syncNow(settings?: Settings): Promise<NovelPlace[]> {
-  // A background sync carries no settings, so Save to Drive waits for it, then does its own
-  if (settings && running) {
-    const save = () => syncNow(settings);
-    return running.then(save, save);
-  }
+export function syncNow(): Promise<NovelPlace[]> {
   // If a sync is already going, wait for that one. Two at once could both make a file
-  return (running ??= syncOnce(settings)
+  return (running ??= syncOnce()
     .then(
       (take) => {
         if (take !== null) setStatus({ at: Date.now(), error: "", failures: 0 });
@@ -74,11 +78,9 @@ export function syncNow(settings?: Settings): Promise<NovelPlace[]> {
     .finally(() => (running = null)));
 }
 
-async function syncOnce(settings?: Settings) {
-  if (!googleReady || !(await restoreSignIn())) {
-    if (settings) throw new SignInError("Sign in to Google before saving to Drive.");
-    return null;
-  }
+async function syncOnce() {
+  if (!googleReady || !(await restoreSignIn())) return null;
+
   const file = await loadSyncFile();
   const keep = new Set(keepMine); // only the Stays made before this sync started count as done after it
   // each of this device's places says it came from here, so with 3 devices the bar names the one that moved it
@@ -91,14 +93,27 @@ async function syncOnce(settings?: Settings) {
   const myBooks = (await listBookPlaces()).map((book) => ({ ...book, device: me }));
   const books = mergeBooks(myBooks, file?.books ?? []);
   for (const book of books.take) await takeBookPlace(book);
-  if (file) {
-    for (const listener of listeners) listener({ take, ahead, added, books: books.take, device: file.device });
+  // The look: newest wins, like a book. settingsAt is when you last changed it (App sets it)
+  const store = await load("nyxa.json");
+  let settings = { ...defaultSettings, ...(await store.get<Settings>("settings")) };
+  const myAt = (await store.get<number>("settingsAt")) ?? 0;
+  const theirAt = file?.settingsAt ?? 0;
+  const look = !!file && theirAt > myAt;
+  if (file && look) {
+    // only their look, so this device keeps its own font size, margins and fixes
+    settings = { ...settings, ...lookOf({ ...defaultSettings, ...file.settings }) };
+    await store.set("settings", settings);
+    await store.set("settingsAt", theirAt);
   }
-  if (!file || settings || changed || books.changed) {
+  if (file) {
+    for (const listener of listeners) listener({ take, ahead, added, books: books.take, look, device: file.device });
+  }
+  if (!file || changed || books.changed || myAt > theirAt) {
     await saveSyncFile({
       savedAt: Date.now(),
       device: me,
-      settings: settings ?? file?.settings ?? (await savedSettings()),
+      settings,
+      settingsAt: Math.max(myAt, theirAt),
       novels,
       books: books.file,
     });
@@ -147,7 +162,7 @@ async function addMissing(missing: NovelPlace[]) {
 export async function goThere(place: NovelPlace, device: string) {
   await takeNovelPlace(place);
   await takeTicks([place]);
-  for (const listener of listeners) listener({ take: [place], ahead: [], added: [], books: [], device });
+  for (const listener of listeners) listener({ take: [place], ahead: [], added: [], books: [], look: false, device });
 }
 
 // Stay on the sync bar: send this device's place to Drive as the one to keep
@@ -155,10 +170,4 @@ export async function stayHere(place: NovelPlace) {
   keepMine.add(keyOf(place));
   await syncNow();
   if (keepMine.has(keyOf(place))) await syncNow(); // a sync that was already going didn't know about the Stay yet
-}
-
-// The very first sync has no file to copy settings from, so it uses this device's
-async function savedSettings() {
-  const store = await load("nyxa.json");
-  return { ...defaultSettings, ...(await store.get<Settings>("settings")) };
 }

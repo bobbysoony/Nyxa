@@ -2,16 +2,10 @@ import { useState } from "react";
 import Icon from "./Icon";
 import GoogleSignIn from "./GoogleSignIn";
 import DriveSync from "./DriveSync";
-import { Settings } from "../settings";
 import "./AccountMenu.css";
 
-type AccountMenuProps = {
-  settings: Settings;
-  onSettingsChange: (settings: Settings) => void;
-};
-
 // The profile icon at the top right, pressing it opens a small menu with your account stuff in it
-function AccountMenu({ settings, onSettingsChange }: AccountMenuProps) {
+function AccountMenu() {
   const [open, setOpen] = useState(false);
 
   return (
@@ -26,7 +20,7 @@ function AccountMenu({ settings, onSettingsChange }: AccountMenuProps) {
           <strong>Account</strong>
           <span className="sync-note">You don't need one to use Nyxa, it's just for syncing your reading between devices</span>
           <GoogleSignIn>
-            <DriveSync settings={settings} onSettingsChange={onSettingsChange} />
+            <DriveSync />
           </GoogleSignIn>
         </div>
       )}

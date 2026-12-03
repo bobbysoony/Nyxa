@@ -28,7 +28,7 @@ function SyncBar() {
   useEffect(
     () =>
       // place.device is the device that moved it. device (whoever saved the file last) is for older files without one
-      watchSync(({ take, ahead, added, books, device }) => {
+      watchSync(({ take, ahead, added, books, look, device }) => {
         const from = (places: { device?: string }[]) => [...new Set(places.map((place) => place.device ?? device))].join(" and ");
         // one sync can do both, so both go in one message: "Added A and synced your place in 1 novel from Phone"
         const news: string[] = [];
@@ -49,9 +49,11 @@ function SyncBar() {
         if (books.length > 0) {
           news.push(books.length === 1 ? `synced your place in ${books[0].title}` : `synced your places in ${books.length} books`);
         }
+        if (look) news.push("synced your look");
         if (news.length > 0) {
           const text = news.join(" and ");
-          setMessage(`${text.charAt(0).toUpperCase()}${text.slice(1)} from ${from([...added, ...take, ...books])}`);
+          // the look has no device of its own, so device (who saved the file) speaks for it
+          setMessage(`${text.charAt(0).toUpperCase()}${text.slice(1)} from ${from([...added, ...take, ...books, ...(look ? [{ device }] : [])])}`);
         }
         // one at a time, the next sync asks about the next one
         setQuestion(ahead.length ? { place: ahead[0], device: ahead[0].device ?? device } : null);
