@@ -69,4 +69,4 @@ declare global {
   interface HTMLElementTagNameMap {
     "foliate-view": FoliateView;
   }
-}   
+}

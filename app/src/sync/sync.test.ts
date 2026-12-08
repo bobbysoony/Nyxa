@@ -36,6 +36,7 @@ test("a newer look from your other device comes in, but your font size stays", a
   await syncNow();
   expect(saved.get("settings")).toMatchObject({ theme: "sepia", fontSize: 30 });
   expect(saved.get("settingsAt")).toBe(200);
+  // an older sync file has no times for your fixes, so this device sends its own up once
   expect(saveSyncFile).toHaveBeenCalledTimes(1);
 });
 

@@ -79,7 +79,7 @@ export function mergeSettings(
         remoteAt > localAt ||
         (remoteAt === localAt &&
           JSON.stringify(remoteValue) > JSON.stringify(settings[key]));
-      
+
       // The first time this device shares a list of fixes, it has no time for it yet.
       // Taking Drive's list then would throw away the fixes you made here, so keep both
       // and give the joined list a newer time, so your other device gets yours too

@@ -71,7 +71,7 @@ async function chapterBody(chapter: ChapterRow, source?: Source) {
 
 export type NovelBook = FoliateBook & {
   novelId: number;
-  key: string;
+  key: string; // "source path", what your fixes point at
   chapters: ChapterRow[];
   places: string[];
 };
