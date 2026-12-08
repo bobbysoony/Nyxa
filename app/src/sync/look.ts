@@ -14,6 +14,9 @@ export const preferenceLabels = {
   paragraphGap: "Paragraph gap",
   wordsPerMinute: "Reading speed",
   showTimeLeft: "Show time left",
+  filters: "Hidden lines (every novel)",
+  novelFilters: "Hidden lines (one novel)",
+  swaps: "Swapped words",
 };
 
 export type Preference = keyof typeof preferenceLabels;
@@ -23,7 +26,17 @@ type SharedSettings = Partial<Pick<Settings, Preference>>;
 
 export const preferences = Object.keys(preferenceLabels) as Preference[];
 
-const originalPreferences = new Set<Preference>(SYNCED);
+// Your fixes are on from the start too, you made them by hand so you'll want them everywhere
+const originalPreferences = new Set<Preference>([...SYNCED, "filters", "novelFilters", "swaps"]);
+
+// The fixes are lists, and two lists are never === even with the same things in them, so compare what's inside
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+// Your fixes plus Drive's, each one once
+function join<T>(mine: T[], theirs: T[]) {
+  const seen = new Set(mine.map((fix) => JSON.stringify(fix)));
+  return [...mine, ...theirs.filter((fix) => !seen.has(JSON.stringify(fix)))];
+}
 
 export const defaultSelection = Object.fromEntries(
   preferences.map(key => [key, originalPreferences.has(key)])
@@ -66,15 +79,30 @@ export function mergeSettings(
         remoteAt > localAt ||
         (remoteAt === localAt &&
           JSON.stringify(remoteValue) > JSON.stringify(settings[key]));
+      
+      // The first time this device shares a list of fixes, it has no time for it yet.
+      // Taking Drive's list then would throw away the fixes you made here, so keep both
+      // and give the joined list a newer time, so your other device gets yours too
+      if (takeRemote && localAt === undefined && Array.isArray(remoteValue)) {
+        const both = join(settings[key] as unknown[], remoteValue) as Settings[K];
+        if (!same(both, remoteValue)) {
+          received ||= !same(settings[key], both);
+          settings[key] = both;
+          shared[key] = both;
+          stamps[key] = times[key] = Math.max(Date.now(), remoteAt + 1);
+          upload = true;
+          return;
+        }
+      }
 
       if (takeRemote) {
-        received ||= settings[key] !== remoteValue;
+        received ||= !same(settings[key], remoteValue);
         settings[key] = remoteValue;
         times[key] = remoteAt;
         return;
       }
 
-      if (localAt === remoteAt && settings[key] === remoteValue) return;
+      if (localAt === remoteAt && same(settings[key], remoteValue)) return;
     } else if (!selection[key]) {
       return;
     }

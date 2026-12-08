@@ -1,6 +1,7 @@
 import { load } from "@tauri-apps/plugin-store";
 import { defaultSettings, type Settings } from "../settings";
 import type { SyncFile } from "./drive";
+import { upgradeFixes } from "../library/fixes";
 import {
   defaultSelection,
   legacyTimes,
@@ -24,7 +25,12 @@ function withStore<T>(work: (store: Store) => Promise<T>): Promise<T> {
 }
 
 async function readSettings(store: Store) {
-  return { ...defaultSettings, ...await store.get<Settings>("settings") };
+  const settings = { ...defaultSettings, ...await store.get<Settings>("settings") };
+  // old fixes point at this device's novel ids, swap them for source + path once and save that
+  const upgraded = await upgradeFixes(settings);
+  if (!upgraded) return settings;
+  await store.set("settings", upgraded);
+  return upgraded;
 }
 
 async function readSelection(store: Store) {

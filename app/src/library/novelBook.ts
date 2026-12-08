@@ -71,6 +71,7 @@ async function chapterBody(chapter: ChapterRow, source?: Source) {
 
 export type NovelBook = FoliateBook & {
   novelId: number;
+  key: string;
   chapters: ChapterRow[];
   places: string[];
 };
@@ -125,6 +126,7 @@ export async function makeNovelBook(novelId: number): Promise<NovelBook | null> 
 
   return {
     novelId,
+    key: `${novels[0].source} ${novels[0].path}`,
     chapters,
     places,
     metadata: { title: novels[0].name },

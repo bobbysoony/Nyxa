@@ -36,7 +36,7 @@ test("a newer look from your other device comes in, but your font size stays", a
   await syncNow();
   expect(saved.get("settings")).toMatchObject({ theme: "sepia", fontSize: 30 });
   expect(saved.get("settingsAt")).toBe(200);
-  expect(saveSyncFile).not.toHaveBeenCalled();
+  expect(saveSyncFile).toHaveBeenCalledTimes(1);
 });
 
 test("a newer look here goes to Drive with its time", async () => {
@@ -50,8 +50,11 @@ test("a newer look here goes to Drive with its time", async () => {
 test("the same look time on both writes nothing", async () => {
   saved.set("settingsAt", 200);
   vi.mocked(loadSyncFile).mockResolvedValue({ ...file, settingsAt: 200 });
+  await syncNow(); // the old file has no fixes yet, so they go up this once
+  const sent = vi.mocked(saveSyncFile).mock.calls[0][0];
+  vi.mocked(loadSyncFile).mockResolvedValue(sent);
   await syncNow();
-  expect(saveSyncFile).not.toHaveBeenCalled();
+  expect(saveSyncFile).toHaveBeenCalledTimes(1);
 });
 
 test("signed-out background checks clear the previous sync status", async () => {

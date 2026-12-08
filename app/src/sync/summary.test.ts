@@ -25,6 +25,11 @@ describe("describeSync", () => {
     ],
   });
 
+  it("counts your fixes instead of printing them", () => {
+    expect(text).toContain("Word swaps: 1");
+    expect(text).not.toContain("[object");
+  });
+
   it("puts the most recently read novel first", () => {
     expect(text.indexOf("Shadow Slave")).toBeLessThan(text.indexOf("Old One"));
   });

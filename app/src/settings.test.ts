@@ -49,7 +49,7 @@ test("reset puts the look back but keeps your hidden lines and swaps", () => {
     theme: "sepia",
     filters: ["join our discord"],
     swaps: [{ find: "colour", replace: "color" }],
-    novelFilters: [{ find: "ads", novelId: 1 }],
+    novelFilters: [{ find: "ads", novel: "site novel/1" }],
   };
   const reset = resetLook(mine);
   expect(reset.fontSize).toBe(defaultSettings.fontSize);

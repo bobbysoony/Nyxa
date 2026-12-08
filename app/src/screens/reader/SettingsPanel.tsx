@@ -177,7 +177,7 @@ function SettingsPanel({ settings, onChange }: SettingsPanelProps) {
               <div className="swap-row" key={i}>
                 <span>
                   “{swap.find}” → {swap.replace === "" ? "(deleted)" : `“${swap.replace}”`}
-                  {swap.novelId === undefined ? " · whole library" : " · one novel"}
+                  {swap.novel === undefined ? " · whole library" : " · one novel"}
                 </span>
                 <button aria-label="Remove" onClick={() => onChange({ ...settings, swaps: settings.swaps.filter((_, j) => j !== i) })}>✕</button>
               </div>

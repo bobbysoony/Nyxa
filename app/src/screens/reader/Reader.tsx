@@ -166,11 +166,11 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
   // Your swaps and hidden lines, right on the page: no reload, so a change shows instantly.
   // Only the whole library ones plus this novel's own, another novel's stay out.
   function applyMyFixes(doc: Document) {
-    const novelId = novelRef.current?.novelId;
-    if (novelId === undefined) return;
+    const key = novelRef.current?.key;
+    if (key === undefined) return;
     const fixes = settingsRef.current;
-    applySwaps(doc, fixes.swaps.filter((swap) => swap.novelId === undefined || swap.novelId === novelId));
-    hideMyFilters(doc, [...fixes.filters, ...fixes.novelFilters.filter((f) => f.novelId === novelId).map((f) => f.find)]);
+    applySwaps(doc, fixes.swaps.filter((swap) => swap.novel === undefined || swap.novel === key));
+    hideMyFilters(doc, [...fixes.filters, ...fixes.novelFilters.filter((f) => f.novel === key).map((f) => f.find)]);
   }
 
   function applySettings() {
@@ -275,13 +275,13 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     if (!yes) return;
     // a whole library one goes in filters, a this novel one remembers which novel
     if (everywhere || !novelRef.current) saveFix({ ...settings, filters: [...settings.filters, picked] });
-    else saveFix({ ...settings, novelFilters: [...settings.novelFilters, { find: picked, novelId: novelRef.current.novelId }] });
+    else saveFix({ ...settings, novelFilters: [...settings.novelFilters, { find: picked, novel: novelRef.current.key }] });
   }
 
   function swapWords(replace: string, everywhere: boolean) {
-    // a whole library swap just has no novelId on it
-    const novelId = everywhere ? undefined : novelRef.current?.novelId;
-    saveFix({ ...settings, swaps: [...settings.swaps, { find: picked, replace, novelId }] });
+    // a whole library swap just has no novel on it
+    const novel = everywhere ? undefined : novelRef.current?.key;
+    saveFix({ ...settings, swaps: [...settings.swaps, { find: picked, replace, novel }] });
   }
 
   function readKey(href: string) {

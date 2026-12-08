@@ -31,12 +31,11 @@ export function describeSync(data: SyncFile) {
 
   for (const key of preferences) {
     const value = settings[key];
-    if (value === undefined) continue;
+    if (value === undefined || Array.isArray(value)) continue; // the fixes get counted below
 
     let display = String(value);
     if (key === "wordsPerMinute") display = `${value} words a minute`;
     if (typeof value === "boolean") display = value ? "yes" : "no";
-
     lines.push(`  ${preferenceLabels[key]}: ${display}`);
   }
 
@@ -45,6 +44,11 @@ export function describeSync(data: SyncFile) {
       (settings.novelFilters?.length ?? 0);
     lines.push(`  Hidden lines: ${count}`);
   }
-  if (settings.swaps) lines.push(`  Word swaps: ${settings.swaps.length}`);
+  if (settings.swaps) {
+    lines.push(`  Word swaps: ${settings.swaps.length}`);
+    for (const swap of settings.swaps) {
+      lines.push(`    "${swap.find}" → ${swap.replace === "" ? "(deleted)" : `"${swap.replace}"`}`);
+    }
+  }
   return lines.join("\n") + "\n";
 }
