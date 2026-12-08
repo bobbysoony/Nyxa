@@ -3,14 +3,6 @@ import type { Settings } from "../settings";
 // The parts of the look that follow you to your other devices.
 // Font size and margins stay on each device, a phone and a PC screen want different ones
 const SYNCED = ["font", "lineHeight", "paragraphGap", "theme", "wordsPerMinute", "showTimeLeft"] as const;
-export type Look = Pick<Settings, (typeof SYNCED)[number]>;
-
-export function lookOf(settings: Settings): Look {
-  return Object.fromEntries(SYNCED.map((key) => [key, settings[key]])) as Look;
-}
-
-// Did the synced part change? Moving a slider that only this device keeps (font size) doesn't count
-export const sameLook = (a: Settings, b: Settings) => JSON.stringify(lookOf(a)) === JSON.stringify(lookOf(b));
 
 export const preferenceLabels = {
   font: "Font",
@@ -62,12 +54,13 @@ export function mergeSettings(
     const localAt = times[key];
 
     if (remoteValue !== undefined && remoteAt !== undefined) {
-      // Preserve the Drive value even if this device has opted out.
+      // Unticked here, but Drive keeps its value, or saving from this device would lose it for your other ones
       shared[key] = remoteValue;
       stamps[key] = remoteAt;
 
       if (!selection[key]) return;
 
+      // Same time on both: the value decides, so every device picks the same one instead of swapping forever
       const takeRemote =
         localAt === undefined ||
         remoteAt > localAt ||
@@ -87,6 +80,7 @@ export function mergeSettings(
     }
 
     shared[key] = settings[key];
+    // if you never changed it here it gets time 0, so any real change on another device beats it
     stamps[key] = times[key] = localAt ?? 0;
     upload = true;
   }

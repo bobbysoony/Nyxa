@@ -248,6 +248,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     lastIndexRef.current = null;
     setReadChapters(new Set(book.chapters.filter((c) => c.read).map((c) => c.number)));
     await openBook(book, position);
+    syncNow().catch(console.error); // same as openEpub, so it jumps before you turn a page here
     setDownloaded(book.chapters.filter((chapter) => chapter.downloaded).length);
     return book.metadata?.title;
   }
@@ -335,7 +336,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
   function syncSoon() {
     clearTimeout(syncTimerRef.current);
     syncTimerRef.current = window.setTimeout(() => syncNow().catch(console.error), 10_000);
-  } 
+  }
 
   async function openBook(book: File | FoliateBook, position?: string) {
     const container = containerRef.current;

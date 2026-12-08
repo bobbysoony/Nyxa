@@ -22,6 +22,7 @@ export default function SyncSettings() {
   }, [open]);
 
   async function toggle(key: Preference, enabled: boolean) {
+    // show the tick right away, saving it takes a moment
     setSelection(current => current && { ...current, [key]: enabled });
     setError("");
 
@@ -30,6 +31,7 @@ export default function SyncSettings() {
       scheduleSync();
     } catch {
       setError("Couldn't save that choice.");
+      // it didn't save, so put the box back to what's really saved
       getSyncSelection().then(setSelection).catch(console.error);
     }
   }

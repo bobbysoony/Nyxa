@@ -22,8 +22,8 @@ function AccountMenu() {
           <span className="sync-note">You don't need one to use Nyxa, it's just for syncing your reading between devices</span>
           <GoogleSignIn>
             <DriveSync />
+            <SyncSettings />
           </GoogleSignIn>
-          <SyncSettings />
         </div>
       )}
     </div>

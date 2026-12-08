@@ -42,14 +42,13 @@ function App() {
 
   useEffect(() => {
     checkOnOpen();
-    startWaiting();
+    startWaiting(); // finish downloads that were still queued when Nyxa last closed
   }, []);
 
+  // Sync when Nyxa opens, whenever you switch away from it or back to it,
+  // and every minute while it's on screen, so reading on your phone shows up on a PC that's just sitting open
   useEffect(() => {
     scheduleSync();
-  }, [place.screen]);
-
-  useEffect(() => {
     document.addEventListener("visibilitychange", scheduleSync);
     const focusListener = getCurrentWindow().onFocusChanged(scheduleSync);
 

@@ -13,12 +13,13 @@ import {
 
 type Store = Awaited<ReturnType<typeof load>>;
 
-// Keep a local edit and an incoming sync from overwriting one another.
+// Everything here reads nyxa.json, changes a bit and saves it back, so they take turns.
+// Without that, a slider you move during a sync could get overwritten by the old value the sync had read
 let pending = Promise.resolve();
 
 function withStore<T>(work: (store: Store) => Promise<T>): Promise<T> {
   const result = pending.then(async () => work(await load("nyxa.json")));
-  pending = result.then(() => {}, () => {});
+  pending = result.then(() => {}, () => {}); // one that fails mustn't block the ones waiting behind it
   return result;
 }
 
@@ -57,7 +58,8 @@ export function selectPreference(key: Preference, enabled: boolean) {
     if (selection[key] === enabled) return;
 
     const times = await readTimes(store);
-    // Re-enabling picks up the shared value if Drive already has one.
+    // No time means this device has no say yet, so ticking it again takes Drive's value
+    // instead of sending an old one over it
     delete times[key];
 
     await store.set("settingTimes", times);
@@ -67,6 +69,7 @@ export function selectPreference(key: Preference, enabled: boolean) {
 
 export function editReadingSettings(previous: Settings, next: Settings) {
   return withStore(async store => {
+    // only what you just changed, so a setting a sync just brought in isn't put back
     const keys = Object.keys(next) as (keyof Settings)[];
     const edits = Object.fromEntries(
       keys.filter(key => previous[key] !== next[key])
@@ -80,6 +83,7 @@ export function editReadingSettings(previous: Settings, next: Settings) {
     if (changed.length) {
       const times = await readTimes(store);
       for (const key of changed) {
+        // always later than the last change, even if this device's clock is behind the one that made it
         times[key] = Math.max(Date.now(), (times[key] ?? 0) + 1);
       }
       await store.set("settingTimes", times);

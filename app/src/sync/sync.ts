@@ -105,9 +105,11 @@ async function syncOnce() {
 
   const file = await loadSyncFile();
   const look = await syncReadingSettings(file);
+  // only the Stays made before this sync started count as done after it
   const keep = new Set(keepMine);
   const me = await deviceName();
 
+  // each of this device's places says it came from here, so with 3 devices the bar names the one that moved it
   const mine = (await listNovelPlaces()).map(place => ({
     ...place,
     device: me,
@@ -126,6 +128,7 @@ async function syncOnce() {
   const books = mergeBooks(myBooks, file?.books ?? []);
   for (const book of books.take) await takeBookPlace(book);
 
+  let added: NovelPlace[] = [];
   try {
     if (!file || changed || books.changed || look.upload) {
       await saveSyncFile({
@@ -139,8 +142,9 @@ async function syncOnce() {
       });
     }
     for (const key of keep) keepMine.delete(key);
+    added = await addMissing(missingHere(mine, novels));
   } finally {
-    const added = await addMissing(missingHere(mine, novels));
+    // even when the save fails, so the sync bar still shows what came in
     if (file) {
       for (const listener of listeners) {
         listener({
