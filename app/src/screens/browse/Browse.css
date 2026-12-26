@@ -5,13 +5,20 @@
   padding: 8px 16px;
 }
 
+/* wraps on a phone, so the search box keeps its room */
 .browse-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
+/* on the right, cause the list opens to the left */
+.browse-bar .dropdown {
+  margin-left: auto;
+}
+
 .browse-bar input {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
 }
 

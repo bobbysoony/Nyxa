@@ -20,14 +20,15 @@ import { downloadCover } from "../../library/covers";
 import AutoDownload from "./AutoDownload";
 import "./Browse.css";
 
-const source = sources[0];
-
 type BrowseProps = {
   onRead: (novelId: number) => void;
   novelId: number | null; // a library novel to open its page for, like from the Reader's button
 };
 
 function Browse({ onRead, novelId }: BrowseProps) {
+  // the site you picked last, so Browse doesn't go back to the first one every time
+  const [sourceId, setSourceId] = useState(() => localStorage.getItem("browseSource"));
+  const source = sources.find((s) => s.id === sourceId) ?? sources[0];
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<NovelItem[]>([]);
   const [novel, setNovel] = useState<SourceNovel | null>(null);
@@ -59,6 +60,17 @@ function Browse({ onRead, novelId }: BrowseProps) {
       request.current++;
     };
   }, [novelId]);
+
+  // the results on screen came from the old site, so they go
+  function pickSource(id: string) {
+    localStorage.setItem("browseSource", id);
+    setSourceId(id);
+    request.current++;
+    setResults([]);
+    setNovel(null);
+    setChapterHtml("");
+    setStatus("");
+  }
 
   async function findNovels(latest?: boolean) {
     if (!source) return;
@@ -179,6 +191,14 @@ function Browse({ onRead, novelId }: BrowseProps) {
         <button onClick={() => findNovels()} disabled={!source}>Search</button>
         <button onClick={() => findNovels(false)} disabled={!source}>Popular</button>
         <button onClick={() => findNovels(true)} disabled={!source}>Latest</button>
+        {sources.length > 1 && (
+          <Dropdown
+            label="Site"
+            value={source.id}
+            options={sources.map((s) => ({ value: s.id, label: s.name }))}
+            onChange={pickSource}
+          />
+        )}
       </div>
       <p className="browse-status">{status}</p>
 
