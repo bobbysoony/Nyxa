@@ -67,8 +67,6 @@ export async function prepareBooks() {
   }
 }
 
-// The library's Refresh button: asks each novel's site for its cover again, and pulls the
-// cover out of any EPUB that doesn't have one. One novel at a time, like the update check.
 // EPUB covers that are missing. Web novel covers come with the update check on Refresh (checkForUpdates)
 export async function refreshBookCovers() {
   for (const row of await listBooks()) {

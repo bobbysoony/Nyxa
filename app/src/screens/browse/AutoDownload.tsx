@@ -1,5 +1,5 @@
 import { useState } from "react";
-import Tick from "../../components/Tick";
+import Toggle from "../../components/Toggle";
 import "./AutoDownload.css";
 
 type AutoDownloadProps = {
@@ -19,14 +19,7 @@ function AutoDownload({ on, limit, onDone }: AutoDownloadProps) {
       <div className="backdrop" onClick={() => onDone(isOn, max)}></div>
       <div className="confirm auto-download" role="dialog" aria-modal="true" aria-labelledby="auto-title">
         <strong id="auto-title">Auto-download</strong>
-        <button className="toggle" aria-pressed={isOn} onClick={() => setIsOn(!isOn)}>
-          Download new chapters by themselves
-          <span className="tick">
-            {isOn && (
-              <Tick />
-            )}
-          </span>
-        </button>
+        <Toggle label="Download new chapters by themselves" on={isOn} onChange={setIsOn} />
         <label>
           At most {max} chapters each check
           <input

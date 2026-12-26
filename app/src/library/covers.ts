@@ -1,8 +1,9 @@
-import { BaseDirectory, exists, mkdir, readFile, writeFile } from "@tauri-apps/plugin-fs";
+import { BaseDirectory, exists, mkdir, readFile, stat, writeFile } from "@tauri-apps/plugin-fs";
 import { fetchApi } from "../libs/fetch";
 
 const appData = { baseDir: BaseDirectory.AppData };
 const WIDTH = 300;
+const MONTH = 30 * 24 * 60 * 60 * 1000;
 
 // The covers read so far, so each file is only read once and the Library can show them straight away
 const links = new Map<string, string>();
@@ -47,6 +48,16 @@ export async function saveCover(name: string, image: Blob) {
 export async function downloadCover(name: string, url: string) {
   const response = await fetchApi(url);
   if (response.ok) await saveCover(name, await response.blob());
+}
+
+// For Refresh: covers hardly ever change, so only get one that's missing or over a month old
+export async function refreshCover(name: string, url: string) {
+  const file = `covers/${name}.jpg`;
+  if (await exists(file, appData)) {
+    const { mtime } = await stat(file, appData);
+    if (mtime && Date.now() - mtime.getTime() < MONTH) return;
+  }
+  await downloadCover(name, url);
 }
 
 // A blob: link the page can show (the CSP allows blob: images), or null if there's no cover.

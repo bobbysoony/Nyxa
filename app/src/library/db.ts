@@ -96,10 +96,12 @@ export async function saveChapterList(
   }
 }
 
+// Not the Dropped ones, you're done with those. On hold stays in, or Nyxa would never see a series come back from hiatus,
+// and so does Completed, a site can still add chapters late
 export async function novelsForUpdate() {
   const db = await getDb();
   return db.select<Pick<NovelRow, "id" | "name" | "source" | "path" | "status" | "list" | "auto_download" | "auto_limit">[]>(
-    "SELECT id, name, source, path, status, list, auto_download, auto_limit FROM novels ORDER BY name",
+    "SELECT id, name, source, path, status, list, auto_download, auto_limit FROM novels WHERE list != 'dropped' ORDER BY name",
   );
 }
 

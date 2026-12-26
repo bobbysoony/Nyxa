@@ -1,10 +1,16 @@
 use std::io::{Read, Write};
+use std::sync::Mutex;
 
 use flate2::Compression;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use rusqlite::{Connection, OptionalExtension, params};
 use tauri::Manager;
+
+/// The open chapters.db, empty until the first chapter is saved or read.
+/// The Mutex lets one command use it at a time.
+#[derive(Default)]
+pub struct ChaptersDb(Mutex<Option<Connection>>);
 
 /// Squash text into fewer bytes.
 fn compress(text: &str) -> Vec<u8> {
@@ -40,6 +46,20 @@ fn open_db(app: &tauri::AppHandle) -> Result<Connection, String> {
     Ok(db)
 }
 
+/// Do something with chapters.db, opening it the first time and keeping it open after that.
+fn with_db<T>(
+    app: &tauri::AppHandle,
+    work: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+) -> Result<T, String> {
+    let state = app.state::<ChaptersDb>();
+    let mut slot = state.0.lock().map_err(|e| e.to_string())?;
+    let db = match &mut *slot {
+        Some(db) => db,
+        empty => empty.insert(open_db(app)?),
+    };
+    work(db).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn save_chapter_text(
     app: tauri::AppHandle,
@@ -47,12 +67,12 @@ pub async fn save_chapter_text(
     html: String,
 ) -> Result<usize, String> {
     let body = compress(&html);
-    let db = open_db(&app)?;
-    db.execute(
-        "INSERT OR REPLACE INTO chapter_text (chapter_id, body) VALUES (?1, ?2)",
-        params![chapter_id, body],
-    )
-    .map_err(|e| e.to_string())?;
+    with_db(&app, |db| {
+        db.execute(
+            "INSERT OR REPLACE INTO chapter_text (chapter_id, body) VALUES (?1, ?2)",
+            params![chapter_id, body],
+        )
+    })?;
     Ok(body.len())
 }
 
@@ -61,15 +81,14 @@ pub async fn load_chapter_text(
     app: tauri::AppHandle,
     chapter_id: i64,
 ) -> Result<Option<String>, String> {
-    let db = open_db(&app)?;
-    let body: Option<Vec<u8>> = db
-        .query_row(
+    let body: Option<Vec<u8>> = with_db(&app, |db| {
+        db.query_row(
             "SELECT body FROM chapter_text WHERE chapter_id = ?1",
             params![chapter_id],
             |row| row.get(0),
         )
         .optional()
-        .map_err(|e| e.to_string())?;
+    })?;
 
     match body {
         Some(bytes) => Ok(Some(decompress(&bytes)?)),

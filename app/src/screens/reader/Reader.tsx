@@ -13,24 +13,22 @@ import {
   getBook,
   getChapters,
   getNovel,
-  markReadBefore,
   saveBookPosition,
-  saveBookRead,
   saveNovelPosition,
-  setChapterRead,
   markBookOpened,
   markNovelOpened,
 } from "../../library/db";
 import { loadBook, tocHrefs } from "../../library/books";
 import { chapterFromHref, paragraphAt, paragraphOnly, positionHref } from "../../library/position";
-import { finishedChapter } from "../../library/finished";
 import { timeLeft, wordsLeft } from "../../library/timeleft";
-import { applySwaps, curlyPage, hideMyFilters, tidy } from "../../library/clean";
+import { curlyPage, tidy } from "../../library/clean";
 import { chapterName, hasTitleAlready } from "../../library/chapterName";
 import FixBar from "./FixBar";
 import Confirm from "../../components/Confirm";
 import Icon from "../../components/Icon";
 import Placeholder from "./Placeholder";
+import { useReadTicks } from "./useReadTicks";
+import { useTextFixes } from "./useTextFixes";
 import "./Reader.css";
 
 type ReaderProps = {
@@ -46,8 +44,6 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
   const viewRef = useRef<FoliateView | null>(null);
   const bookIdRef = useRef<number | null>(null);
   const novelRef = useRef<NovelBook | null>(null);
-  const fixKeyRef = useRef<string | null>(null); // what your fixes point at: the novel's key, or the EPUB's
-  const lastIndexRef = useRef<number | null>(null);
   const tocHrefsRef = useRef<string[]>([]);
   const startedRef = useRef(false);
   const syncTimerRef = useRef(0);
@@ -60,11 +56,11 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
   const [barsHidden, setBarsHidden] = useState(false);
   const [showContents, setShowContents] = useState(false);
   const [downloaded, setDownloaded] = useState<number | null>(null);
-  const [readChapters, setReadChapters] = useState<Set<number> | null>(null);
   const [words, setWords] = useState(0);
-  const [picked, setPicked] = useState("");
-  const [hiding, setHiding] = useState<{ everywhere: boolean } | null>(null);
   const [loading, setLoading] = useState(false);
+  const { readChapters, setReadChapters, startTicks, markRead, reachedChapter, readUpToHere } = useReadTicks(novelRef, bookIdRef);
+  const { fixKeyRef, picked, setPicked, hiding, setHiding, applyMyFixes, updateFixes, hideLines, swapWords } =
+    useTextFixes(settings, onSettingsChange);
   // the book's click listener is made once when a chapter loads, so reading barsHidden there would be stuck on the old value
   // the ref always has the newest one
   const barsHiddenRef = useRef(barsHidden);
@@ -167,25 +163,21 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     applySettings();
   }, [settings]);
 
-  // Your swaps and hidden lines, right on the page: no reload, so a change shows instantly.
-  // Only the whole library ones plus this novel's or book's own, another one's stay out.
-  function applyMyFixes(doc: Document) {
-    const key = fixKeyRef.current;
-    if (key === null) return;
-    const fixes = settingsRef.current;
-    applySwaps(doc, fixes.swaps.filter((swap) => swap.novel === undefined || swap.novel === key));
-    hideMyFilters(doc, [...fixes.filters, ...fixes.novelFilters.filter((f) => f.novel === key).map((f) => f.find)]);
-  }
-
   function applySettings() {
     const view = viewRef.current;
     if (!view?.renderer) return;
-    // Before setStyles: it re-lays out the page around the paragraph you're on, hidden ones included.
-    for (const { doc } of view.renderer.getContents()) applyMyFixes(doc);
     const settings = settingsRef.current;
+    // Before setStyles: it re-lays out the page around the paragraph you're on, hidden ones included.
+    updateFixes(view.renderer.getContents(), settings);
     view.renderer.setStyles?.(makeBookCSS(settings));
-    view.renderer.setAttribute("gap", `${settings.margin}%`);
-    view.renderer.setAttribute("flow", settings.readingMode);
+
+    // Setting flow lays the whole page out again even if it's the same, so only when it or the margin changed.
+    // The margin needs it too, gap on its own doesn't move anything
+    const gap = `${settings.margin}%`;
+    const { renderer } = view;
+    if (renderer.getAttribute("gap") === gap && renderer.getAttribute("flow") === settings.readingMode) return;
+    renderer.setAttribute("gap", gap);
+    renderer.setAttribute("flow", settings.readingMode);
   }
 
   async function openEpub(id: number) {
@@ -198,8 +190,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     bookIdRef.current = id;
     novelRef.current = null;
     fixKeyRef.current = loaded.row.key;
-    lastIndexRef.current = null;
-    setReadChapters(new Set(JSON.parse(loaded.row.read)));
+    startTicks(JSON.parse(loaded.row.read));
     const store = await load("nyxa.json");
     await store.set("lastNovel", null);
     await store.set("lastBookId", id);
@@ -251,72 +242,15 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
 
     novelRef.current = book;
     fixKeyRef.current = book.key;
-    lastIndexRef.current = null;
-    setReadChapters(new Set(book.chapters.filter((c) => c.read).map((c) => c.number)));
+    startTicks(book.chapters.filter((c) => c.read).map((c) => c.number));
     await openBook(book, position);
     syncNow().catch(console.error); // same as openEpub, so it jumps before you turn a page here
     setDownloaded(book.chapters.filter((chapter) => chapter.downloaded).length);
     return book.metadata?.title;
   }
 
-  function markRead(number: number, read: boolean) {
-    const novel = novelRef.current;
-    if (novel) setChapterRead(novel.novelId, number, read);
-    setReadChapters((old) => {
-      const updated = new Set(old);
-      if (read) updated.add(number);
-      else updated.delete(number);
-      return updated;
-    });
-  }
-
-  function saveFix(fixed: Settings) {
-    onSettingsChange(fixed);
-    setPicked("");
-  }
-
-  function hideLines(yes: boolean) {
-    const everywhere = hiding?.everywhere;
-    setHiding(null);
-    if (!yes) return;
-    // a whole library one goes in filters, a this novel one remembers which novel
-    if (everywhere || !fixKeyRef.current) saveFix({ ...settings, filters: [...settings.filters, picked] });
-    else saveFix({ ...settings, novelFilters: [...settings.novelFilters, { find: picked, novel: fixKeyRef.current }] });
-  }
-
-  function swapWords(replace: string, everywhere: boolean) {
-    // a whole library swap just has no novel on it
-    const novel = everywhere ? undefined : fixKeyRef.current ?? undefined;
-    saveFix({ ...settings, swaps: [...settings.swaps, { find: picked, replace, novel }] });
-  }
-
   function readKey(href: string) {
     return novelRef.current ? chapterFromHref(href) : tocHrefsRef.current.indexOf(href);
-  }
-
-  // Novels save each tick as it happens (markRead); an EPUB saves its whole list.
-  useEffect(() => {
-    if (!bookIdRef.current || !readChapters) return;
-    saveBookRead(bookIdRef.current, [...readChapters]);
-  }, [readChapters]);
-
-  function readUpToHere() {
-    const index = lastIndexRef.current;
-    if (index === null) return;
-    const novel = novelRef.current;
-    if (!novel) {
-      setReadChapters((old) => new Set([...(old ?? []), ...Array(index).keys()]));
-      return;
-    }
-    const current = novel.chapters[index].number;
-    markReadBefore(novel.novelId, current);
-    setReadChapters((old) => {
-      const updated = new Set(old);
-      for (const chapter of novel.chapters) {
-        if (chapter.number < current) updated.add(chapter.number);
-      }
-      return updated;
-    });
   }
 
   // Writes the chapter name in the page's top margin and how far you are in the bottom one.
@@ -368,10 +302,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
       if (novel) {
         const index = e.detail.section?.current ?? 0;
         saveNovelPosition(novel.novelId, novel.chapters[index].number, paragraphAt(e.detail.range));
-        const finished = finishedChapter(lastIndexRef.current, index);
-        lastIndexRef.current = index;
-        // a chapter that only showed an error wasn't read
-        if (finished !== null && !novel.failed.has(finished)) markRead(novel.chapters[finished].number, true);
+        reachedChapter(index);
         syncSoon();
       } else {
         // only a page you turned yourself counts as reading on (see saveBookPosition)
@@ -379,10 +310,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
         if (bookIdRef.current) saveBookPosition(bookIdRef.current, e.detail.cfi, moved);
         if (moved) syncSoon();
         const index = tocHrefsRef.current.indexOf(e.detail.tocItem?.href ?? "");
-        if (index < 0) return;
-        const finished = finishedChapter(lastIndexRef.current, index);
-        lastIndexRef.current = index;
-        if (finished !== null) markRead(finished, true);
+        if (index >= 0) reachedChapter(index);
       }
     });
 
@@ -391,7 +319,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
       // curly quotes first, so your swaps match the words you actually see,
       // and taking a swap away puts back the curly version, not the straight one
       curlyPage(doc);
-      applyMyFixes(doc);
+      applyMyFixes(doc, settingsRef.current);
       // some EPUBs only put the chapter name in Contents, so show it at the top. An attribute, not a new tag,
       // so saved places that count the page's tags still point at the same spot
       if (!doc.body.querySelector("h1, h2, h3, h4, h5, h6")) {

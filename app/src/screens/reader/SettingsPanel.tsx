@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Dropdown from "../../components/Dropdown";
-import Tick from "../../components/Tick";
+import Slider from "../../components/Slider";
+import Toggle from "../../components/Toggle";
 import "./SettingsPanel.css";
 
 const feedbackForm = "https://docs.google.com/forms/d/e/1FAIpQLSeja2ymZtDo_tCi4P2g4_c4NjahdpdU1B3YhD85WibXniqqzg/viewform?usp=pp_url&entry.1358451065=";
@@ -14,7 +15,6 @@ type SettingsPanelProps = {
 };
 
 function SettingsPanel({ settings, onChange }: SettingsPanelProps) {
-  const scrolled = settings.readingMode === "scrolled";
   const [version, setVersion] = useState("");
   const [showRules, setShowRules] = useState(false);
   const ruleCount = settings.filters.length + settings.novelFilters.length + settings.swaps.length;
@@ -37,99 +37,55 @@ function SettingsPanel({ settings, onChange }: SettingsPanelProps) {
         ))}
       </div>
 
-      <button
-        className="toggle"
-        aria-pressed={scrolled}
-        onClick={() =>
-          onChange({ ...settings, readingMode: scrolled ? "paginated" : "scrolled" })
-        }
-      >
-        Scroll
-        <span className="tick">
-          {scrolled && (
-            <Tick />
-          )}
-        </span>
-      </button>
+      <Toggle
+        label="Scroll"
+        on={settings.readingMode === "scrolled"}
+        onChange={(on) => onChange({ ...settings, readingMode: on ? "scrolled" : "paginated" })}
+      />
+      <Toggle
+        label="Show time left"
+        on={settings.showTimeLeft}
+        onChange={(on) => onChange({ ...settings, showTimeLeft: on })}
+      />
 
-      <button
-        className="toggle"
-        aria-pressed={settings.showTimeLeft}
-        onClick={() =>
-          onChange({ ...settings, showTimeLeft: !settings.showTimeLeft })
-        }
-      >
-        Show time left
-        <span className="tick">
-          {settings.showTimeLeft && (
-            <Tick />
-          )}
-        </span>
-      </button>
-
-      <label>
-        Text size: {settings.fontSize}px
-        <input
-          type="range"
-          min="12"
-          max="32"
-          value={settings.fontSize}
-          onChange={(e) =>
-            onChange({ ...settings, fontSize: Number(e.target.value) })
-          }
-        />
-      </label>
-      <label>
-        Margin: {settings.margin}%
-        <input
-          type="range"
-          min="0"
-          max="20"
-          value={settings.margin}
-          onChange={(e) =>
-            onChange({ ...settings, margin: Number(e.target.value) })
-          }
-        />
-      </label>
-      <label>
-        Line height: {settings.lineHeight}
-        <input
-          type="range"
-          min="1"
-          max="2.2"
-          step="0.1"
-          value={settings.lineHeight}
-          onChange={(e) =>
-            onChange({ ...settings, lineHeight: Number(e.target.value) })
-          }
-        />
-      </label>
-      <label>
-        Paragraph gap: {settings.paragraphGap}
-        <input
-          type="range"
-          min="0"
-          max="2"
-          step="0.1"
-          value={settings.paragraphGap}
-          onChange={(e) =>
-            onChange({ ...settings, paragraphGap: Number(e.target.value) })
-          }
-        />
-      </label>
-      <label>
-        Reading speed: {settings.wordsPerMinute} words a minute
-        <input
-          type="range"
-          min="100"
-          max="600"
-          step="10"
-          value={settings.wordsPerMinute}
-          onChange={(e) =>
-            onChange({ ...settings, wordsPerMinute: Number(e.target.value) })
-          }
-        />
-      </label>
+      <Slider
+        label={`Text size: ${settings.fontSize}px`}
+        min={12}
+        max={32}
+        value={settings.fontSize}
+        onChange={(fontSize) => onChange({ ...settings, fontSize })}
+      />
+      <Slider
+        label={`Margin: ${settings.margin}%`}
+        min={0}
+        max={20}
+        value={settings.margin}
+        onChange={(margin) => onChange({ ...settings, margin })}
+      />
+      <Slider
+        label={`Line height: ${settings.lineHeight}`}
+        min={1}
+        max={2.2}
+        step={0.1}
+        value={settings.lineHeight}
+        onChange={(lineHeight) => onChange({ ...settings, lineHeight })}
+      />
+      <Slider
+        label={`Paragraph gap: ${settings.paragraphGap}`}
+        min={0}
+        max={2}
+        step={0.1}
+        value={settings.paragraphGap}
+        onChange={(paragraphGap) => onChange({ ...settings, paragraphGap })}
+      />
+      <Slider
+        label={`Reading speed: ${settings.wordsPerMinute} words a minute`}
+        min={100}
+        max={600}
+        step={10}
+        value={settings.wordsPerMinute}
+        onChange={(wordsPerMinute) => onChange({ ...settings, wordsPerMinute })}
+      />
       <div>
         Font:
         <Dropdown

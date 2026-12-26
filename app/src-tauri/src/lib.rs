@@ -5,98 +5,35 @@ mod phone_sign_in;
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
+/// One step that brings nyxa.db up to date.
+fn up(version: i64, description: &'static str, sql: &'static str) -> Migration {
+    Migration {
+        version,
+        description,
+        sql,
+        kind: MigrationKind::Up,
+    }
+}
+
+// One line each reads better here, so the formatter leaves this list alone
+#[rustfmt::skip]
 fn migrations() -> Vec<Migration> {
     vec![
-        Migration {
-            version: 1,
-            description: "novels and chapters",
-            sql: include_str!("../migrations/001_novels_and_chapters.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 2,
-            description: "reading position",
-            sql: include_str!("../migrations/002_reading_position.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 3,
-            description: "read chapters",
-            sql: include_str!("../migrations/003_read_chapters.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 4,
-            description: "books",
-            sql: include_str!("../migrations/004_books.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 5,
-            description: "book chapters",
-            sql: include_str!("../migrations/005_book_chapters.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 6,
-            description: "chapter found at",
-            sql: include_str!("../migrations/006_found_at.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 7,
-            description: "download state",
-            sql: include_str!("../migrations/007_download_state.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 8,
-            description: "auto download",
-            sql: include_str!("../migrations/008_auto_download.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 9,
-            description: "cleared updates",
-            sql: include_str!("../migrations/009_cleared.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 10,
-            description: "opened at",
-            sql: include_str!("../migrations/010_opened_at.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 11,
-            description: "reading lists",
-            sql: include_str!("../migrations/011_list.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 12,
-            description: "series status",
-            sql: include_str!("../migrations/012_status.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 13,
-            description: "back from hiatus",
-            sql: include_str!("../migrations/013_back_from_hiatus.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 14,
-            description: "changed at",
-            sql: include_str!("../migrations/014_changed_at.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 15,
-            description: "book changed at",
-            sql: include_str!("../migrations/015_book_changed_at.sql"),
-            kind: MigrationKind::Up,
-        },
+        up(1, "novels and chapters", include_str!("../migrations/001_novels_and_chapters.sql")),
+        up(2, "reading position", include_str!("../migrations/002_reading_position.sql")),
+        up(3, "read chapters", include_str!("../migrations/003_read_chapters.sql")),
+        up(4, "books", include_str!("../migrations/004_books.sql")),
+        up(5, "book chapters", include_str!("../migrations/005_book_chapters.sql")),
+        up(6, "chapter found at", include_str!("../migrations/006_found_at.sql")),
+        up(7, "download state", include_str!("../migrations/007_download_state.sql")),
+        up(8, "auto download", include_str!("../migrations/008_auto_download.sql")),
+        up(9, "cleared updates", include_str!("../migrations/009_cleared.sql")),
+        up(10, "opened at", include_str!("../migrations/010_opened_at.sql")),
+        up(11, "reading lists", include_str!("../migrations/011_list.sql")),
+        up(12, "series status", include_str!("../migrations/012_status.sql")),
+        up(13, "back from hiatus", include_str!("../migrations/013_back_from_hiatus.sql")),
+        up(14, "changed at", include_str!("../migrations/014_changed_at.sql")),
+        up(15, "book changed at", include_str!("../migrations/015_book_changed_at.sql")),
     ]
 }
 
@@ -122,6 +59,7 @@ pub fn run() {
     }
 
     builder
+        .manage(chapters::ChaptersDb::default())
         .plugin(
             tauri_plugin_sql::Builder::default()
                 .add_migrations("sqlite:nyxa.db", migrations())

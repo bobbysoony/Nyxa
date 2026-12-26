@@ -14,13 +14,6 @@
   -webkit-text-size-adjust: 100%;
 }
 
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: 0.75s;
-}
-
 input,
 button {
   border-radius: 8px;
@@ -103,16 +96,6 @@ button {
   box-shadow: none;
 }
 
-.settings-panel textarea {
-  padding: 6px;
-  border: 1px solid var(--text);
-  border-radius: 8px;
-  font: inherit;
-  color: var(--text);
-  background: var(--page);
-  resize: vertical;
-}
-
 body {
   margin: 0;
 }
@@ -150,12 +133,17 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  /* The profile icon sits at the top right of every screen, and its menu opens under it */
+  position: relative;
 }
 
 .app-tabs {
   display: flex;
   gap: 8px;
   padding: 8px 16px 0;
+  /* On a phone the tabs are wider than the screen, so they scroll sideways and leave room for the profile icon */
+  overflow-x: auto;
+  margin-right: 52px;
 }
 
 .app-tabs .active {
@@ -167,12 +155,6 @@ body {
   flex: 1;
   min-height: 0;
   height: auto;
-}
-
-.browse-html {
-  white-space: pre-wrap;
-  word-break: break-all;
-  font-size: 12px;
 }
 
 :root {
@@ -235,17 +217,6 @@ body {
 .novel-page .dropdown-list {
   left: 0;
   right: auto;
-}
-
-/* On a phone the tabs are wider than the screen, so they scroll sideways and leave room for the profile icon */
-.app-tabs {
-  overflow-x: auto;
-  margin-right: 52px;
-}
-
-/* The profile icon sits at the top right of every screen, and its menu opens under it */
-.app {
-  position: relative;
 }
 
 .account .settings-panel {
