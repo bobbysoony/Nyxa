@@ -7,6 +7,21 @@ import { keyOf, mergePlaces, missingHere, type NovelPlace } from "./places";
 import { deviceName } from "./device";
 import { mergeBooks, type BookPlace } from "./book";
 import { syncReadingSettings } from "./settingsStore";
+import { load } from "@tauri-apps/plugin-store";
+
+// The Sync this device switch in the account menu. Off = you stay signed in, but nothing goes to or from Drive.
+// Your reading keeps its times while it's off, so turning it back on merges like after a day offline
+export async function syncIsOn() {
+  const store = await load("nyxa.json");
+  return (await store.get<boolean>("syncOn")) !== false;
+}
+
+export async function setSyncOn(on: boolean) {
+  const store = await load("nyxa.json");
+  await store.set("syncOn", on);
+  if (on) await syncNow();
+  else setStatus({ at: null, error: "", failures: 0 }); // so the sync bar stops warning about a sync that isn't meant to run
+}
 
 let running: Promise<NovelPlace[]> | null = null;
 
@@ -101,8 +116,12 @@ export function scheduleSync() {
 }
 
 async function syncOnce() {
-  if (!googleReady || !(await restoreSignIn())) return null;
+  if (!googleReady || !(await syncIsOn()) || !(await restoreSignIn())) return null;
 
+  // When this sync started, not when it ended: something you read during the sync is newer than it
+  const startedAt = Date.now();
+  const store = await load("nyxa.json");
+  const lastSynced = (await store.get<number>("lastSynced")) ?? 0;
   const file = await loadSyncFile();
   const look = await syncReadingSettings(file);
   // only the Stays made before this sync started count as done after it
@@ -114,12 +133,14 @@ async function syncOnce() {
     ...place,
     device: me,
   }));
-  const { take, ahead, changed, file: novels } = mergePlaces(
-    mine, file?.novels ?? [], keep
+
+  const { take, ahead, joined, changed, file: novels } = mergePlaces(
+    mine, file?.novels ?? [], keep, lastSynced
   );
 
   for (const place of take) await takeNovelPlace(place);
   if (take.length) await takeTicks(take);
+  if (joined.length) await takeTicks(joined); // a clash: this device gets the other one's ticks too
 
   const myBooks = (await listBookPlaces()).map(book => ({
     ...book,
@@ -142,6 +163,8 @@ async function syncOnce() {
       });
     }
     for (const key of keep) keepMine.delete(key);
+    // only after Drive has this device's places, a sync that failed halfway hasn't really synced
+    await store.set("lastSynced", startedAt);
     added = await addMissing(missingHere(mine, novels));
   } finally {
     // even when the save fails, so the sync bar still shows what came in

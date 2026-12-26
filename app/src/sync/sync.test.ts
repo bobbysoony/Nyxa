@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { defaultSettings } from "../settings";
 import { loadSyncFile, saveSyncFile, type SyncFile } from "./drive";
 import { restoreSignIn } from "./google";
-import { syncNow, watchSyncStatus } from "./sync";
+import { setSyncOn, syncNow, watchSyncStatus } from "./sync";
 
 vi.mock("./drive", () => ({ loadSyncFile: vi.fn(), saveSyncFile: vi.fn() }));
 vi.mock("./google", () => ({
@@ -70,4 +70,16 @@ test("signed-out background checks clear the previous sync status", async () => 
   } finally {
     stop();
   }
+});
+
+test("with sync off, Drive isn't touched", async () => {
+  await setSyncOn(false);
+  await syncNow();
+  expect(loadSyncFile).not.toHaveBeenCalled();
+});
+
+test("a sync remembers when it started, for spotting clashes next time", async () => {
+  const before = Date.now();
+  await syncNow();
+  expect(saved.get("lastSynced")).toBeGreaterThanOrEqual(before);
 });

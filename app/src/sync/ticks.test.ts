@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromRanges, toRanges } from "./ticks";
+import { fromRanges, joinTicks, toRanges } from "./ticks";
 
 describe("toRanges", () => {
   it("joins chapters that follow on", () => {
@@ -22,5 +22,15 @@ describe("fromRanges", () => {
 
   it("reads nothing as nothing", () => {
     expect(fromRanges("")).toEqual([]);
+  });
+});
+
+describe("joinTicks", () => {
+  it("keeps the ticks from both devices", () => {
+    expect(joinTicks("1-10", "8-12,20")).toBe("1-12,20");
+  });
+
+  it("uses the other side's when one is from an older file with no ticks", () => {
+    expect(joinTicks(undefined, "1-5")).toBe("1-5");
   });
 });

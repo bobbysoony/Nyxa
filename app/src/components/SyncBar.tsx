@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { goThere, stayHere, watchSync, watchSyncStatus, type SyncStatus } from "../sync/sync";
+import { goThere, stayHere, watchSync, watchSyncStatus, type SyncStatus, syncIsOn } from "../sync/sync";
 import type { NovelPlace } from "../sync/places";
 
 type Question = { place: NovelPlace; device: string };
@@ -23,6 +23,13 @@ function SyncBar() {
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
     };
+  }, []);
+
+    // a reminder when Nyxa opens, so sync being off isn't a surprise later
+  useEffect(() => {
+    syncIsOn()
+      .then((on) => !on && setMessage("Sync is off on this device"))
+      .catch(console.error);
   }, []);
 
   useEffect(

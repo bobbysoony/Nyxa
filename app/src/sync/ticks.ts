@@ -21,3 +21,14 @@ export function fromRanges(text: string): [number, number][] {
     return [first, last];
   });
 }
+
+// Both devices' ticks in one list, for when both read the same novel while apart.
+// An older file has no ticks (undefined), then it's just the other side's
+export function joinTicks(a?: string, b?: string) {
+  if (a === undefined || b === undefined) return a ?? b;
+  const numbers: number[] = [];
+  for (const [first, last] of [...fromRanges(a), ...fromRanges(b)]) {
+    for (let n = first; n <= last; n++) numbers.push(n);
+  }
+  return toRanges(numbers);
+}
