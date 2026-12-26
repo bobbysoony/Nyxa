@@ -39,6 +39,12 @@ export function paragraphAt(range?: Range) {
   return next && range.intersectsNode(next) ? index + 1 : index;
 }
 
+// An EPUB place without the letters it counts in, so just the paragraph.
+// A swap can make a paragraph shorter than the saved place expects, and then the exact spot isn't there anymore
+export function paragraphOnly(cfi: string) {
+  return cfi.replace(/:\d+/g, "");
+}
+
 export function chapterFromHref(href: string) {
   return Number(href.split("#")[0].replace("chapter-", ""));
 }

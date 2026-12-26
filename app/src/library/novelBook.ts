@@ -6,6 +6,7 @@ import type { Source } from "../sources/types";
 import type { FoliateBook, FoliateSection } from "../foliate";
 import { findParagraph } from "./position";
 import { cleanChapter } from "./clean";
+import { chapterCache } from "./chapterCache";
 
 
 export type Volume = {
@@ -57,16 +58,16 @@ ${body}
 
 // A downloaded chapter comes from chapters.db. Any other chapter comes
 // straight from the site, like LNReader, without being saved.
+// null means it isn't downloaded and its site isn't on this device.
 async function chapterBody(chapter: ChapterRow, source?: Source) {
   const saved = await invoke<string | null>("load_chapter_text", { chapterId: chapter.id });
   if (saved !== null) return saved;
-  if (!source) return "<p>This chapter isn't downloaded.</p>";
-  try {
-    return await source.parseChapter(chapter.path);
-  } catch (err) {
-    return `<p>Couldn't load this chapter: ${escapeHtml(String(err))}</p>
+  return source ? source.parseChapter(chapter.path) : null;
+}
+
+function errorBody(err: unknown) {
+  return `<p>Couldn't load this chapter: ${escapeHtml(String(err))}</p>
 <p>Check your internet, or download it to read it offline.</p>`;
-  }
 }
 
 export type NovelBook = FoliateBook & {
@@ -74,6 +75,7 @@ export type NovelBook = FoliateBook & {
   key: string; // "source path", what your fixes point at
   chapters: ChapterRow[];
   places: string[];
+  failed: Set<number>; // chapters showing an error instead of their text, so going past one doesn't tick it
 };
 
 // Your own hidden lines and swaps aren't baked in here: the Reader puts them on the page after it loads,
@@ -88,15 +90,27 @@ export async function makeNovelBook(novelId: number): Promise<NovelBook | null> 
   if (novels.length === 0 || chapters.length === 0) return null;
   const source = sources.find((s) => s.id === novels[0].source);
 
-  const sections: FoliateSection[] = chapters.map((chapter) => {
+  const failed = new Set<number>();
+  const openChapter = chapterCache((index) => chapterBody(chapters[index], source), chapters.length);
+  const sections: FoliateSection[] = chapters.map((chapter, index) => {
     let url = "";
     return {
       id: chapterHref(chapter.number),
       size: 20000,
       linear: "yes",
       async load() {
-        const body = cleanChapter(await chapterBody(chapter, source));
-        const page = chapterPage(chapter.name, body);
+        // foliate hides errors and shows nothing, so a chapter that fails gets a page that says so
+        let body: string;
+        try {
+          const text = await openChapter(index);
+          if (text === null) failed.add(index);
+          else failed.delete(index);
+          body = text ?? "<p>This chapter isn't downloaded.</p>";
+        } catch (err) {
+          failed.add(index);
+          body = errorBody(err);
+        }
+        const page = chapterPage(chapter.name, cleanChapter(body));
         url = URL.createObjectURL(new Blob([page], { type: "text/html" }));
         return url;
       },
@@ -129,6 +143,7 @@ export async function makeNovelBook(novelId: number): Promise<NovelBook | null> 
     key: `${novels[0].source} ${novels[0].path}`,
     chapters,
     places,
+    failed,
     metadata: { title: novels[0].name },
     sections,
     toc,

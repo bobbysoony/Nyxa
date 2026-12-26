@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { listBooks, listNovels } from "../../library/db";
 import { syncNow, watchSync } from "../../sync/sync";
 import type { Check } from "../../library/updates";
 import { addBook, moveOldBooks, prepareBooks, refreshBookCovers } from "../../library/books";
-import { coverLink } from "../../library/covers";
+import { coverLink, knownCover } from "../../library/covers";
 import { continueReading, listTiles, searchTiles, sortTiles, type Sort, type Tile } from "../../library/shelf";
 import { lists, toList, type List } from "../../library/lists";
 import Dropdown from "../../components/Dropdown";
@@ -69,41 +69,23 @@ function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
   const checking = check !== null && check.done < check.total;
 
   const found = check?.found ?? 0;
-  const displayedCovers = useRef<string[]>([]);
-
-  useEffect(() => () => {
-    displayedCovers.current.forEach((link) => URL.revokeObjectURL(link));
-    displayedCovers.current = [];
-  }, []);
 
   useEffect(() => {
     let active = true;
-    let links: string[] = [];
-    function releaseCovers() {
-      for (const link of links.splice(0)) URL.revokeObjectURL(link);
-    }
     async function load() {
       const loaded = await loadTiles();
+      if (!active) return;
+      setTiles(loaded); // the titles first, so you don't wait for the pictures
       // read every cover at the same time, and a cover that won't read just shows no picture
       const covers = await Promise.all(loaded.map((tile) => coverLink(tile.name).catch(() => null)));
-      for (const cover of covers) if (cover) links.push(cover);
-      if (!active) return releaseCovers();
-      loaded.forEach((tile, i) => (tile.cover = covers[i]));
-      if (active) {
-        displayedCovers.current.forEach((link) => URL.revokeObjectURL(link));
-        displayedCovers.current = links;
-        links = [];
-        setTiles(loaded);
-      }
+      if (active) setTiles(loaded.map((tile, i) => ({ ...tile, cover: covers[i] })));
     }
     load().catch((err) => {
-      releaseCovers();
       if (active) setError("Couldn't load your library.");
       console.error(err);
     });
     return () => {
       active = false;
-      releaseCovers();
     };
   }, [found, reload]);
 
@@ -160,7 +142,7 @@ function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
       tiles.push({
         name,
         title: novel.name,
-        cover: null,
+        cover: knownCover(name),
         finished: novel.total > 0 && novel.unread === 0,
         progress: progressText(novel.total - novel.unread, novel.total),
         fresh: novel.fresh,
@@ -175,7 +157,7 @@ function Library({ onReadNovel, onReadBook, check, onCheck }: LibraryProps) {
       tiles.push({
         name,
         title: book.title,
-        cover: null,
+        cover: knownCover(name),
         finished: book.chapters > 0 && ticks.length >= book.chapters,
         progress: progressText(ticks.length, book.chapters),
         fresh: 0,

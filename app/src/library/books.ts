@@ -51,15 +51,16 @@ export async function loadBook(id: number) {
 
 // A book the library hasn't looked inside yet (chapters is still 0) gets its cover
 // and its chapter count, once. That's every book the first time, then only new ones.
+// A book with an empty contents list gets -1, or it would be opened again on every visit
 export async function prepareBooks() {
   for (const row of await listBooks()) {
-    if (row.chapters > 0) continue;
+    if (row.chapters !== 0) continue;
     try {
       const loaded = await loadBook(row.id);
       if (!loaded) continue;
       const cover = await loaded.book.getCover?.();
       if (cover) await saveCover(`book-${row.id}`, cover);
-      await saveBookChapters(row.id, tocHrefs(loaded.book).length);
+      await saveBookChapters(row.id, tocHrefs(loaded.book).length || -1);
     } catch (err) {
       console.error(`Couldn't prepare ${row.title}`, err);
     }

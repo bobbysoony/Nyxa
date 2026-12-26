@@ -167,7 +167,7 @@ function SettingsPanel({ settings, onChange }: SettingsPanelProps) {
             ))}
             {settings.novelFilters.map((hide, i) => (
               <div className="swap-row" key={"one" + i}>
-                <span>“{hide.find}” · one novel</span>
+                <span>“{hide.find}” · one title</span>
                 <button aria-label="Remove" onClick={() => onChange({ ...settings, novelFilters: settings.novelFilters.filter((_, j) => j !== i) })}>✕</button>
               </div>
             ))}
@@ -177,7 +177,7 @@ function SettingsPanel({ settings, onChange }: SettingsPanelProps) {
               <div className="swap-row" key={i}>
                 <span>
                   “{swap.find}” → {swap.replace === "" ? "(deleted)" : `“${swap.replace}”`}
-                  {swap.novel === undefined ? " · whole library" : " · one novel"}
+                  {swap.novel === undefined ? " · whole library" : " · one title"}
                 </span>
                 <button aria-label="Remove" onClick={() => onChange({ ...settings, swaps: settings.swaps.filter((_, j) => j !== i) })}>✕</button>
               </div>

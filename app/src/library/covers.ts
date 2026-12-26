@@ -4,6 +4,21 @@ import { fetchApi } from "../libs/fetch";
 const appData = { baseDir: BaseDirectory.AppData };
 const WIDTH = 300;
 
+// The covers read so far, so each file is only read once and the Library can show them straight away
+const links = new Map<string, string>();
+
+export function knownCover(name: string) {
+  return links.get(name) ?? null;
+}
+
+function keepLink(name: string, picture: Blob) {
+  const old = links.get(name);
+  if (old) URL.revokeObjectURL(old);
+  const link = URL.createObjectURL(picture);
+  links.set(name, link);
+  return link;
+}
+
 // How big the thumbnail is: WIDTH wide, the same shape as the picture, never bigger than it.
 export function thumbnailSize(width: number, height: number) {
   const scale = Math.min(1, WIDTH / width);
@@ -25,6 +40,7 @@ export async function saveCover(name: string, image: Blob) {
   if (!small) return;
   await mkdir("covers", { ...appData, recursive: true });
   await writeFile(`covers/${name}.jpg`, new Uint8Array(await small.arrayBuffer()), appData);
+  keepLink(name, small); // the new picture takes the old one's place
 }
 
 // A web novel's cover comes from its site, through fetchApi.
@@ -35,7 +51,10 @@ export async function downloadCover(name: string, url: string) {
 
 // A blob: link the page can show (the CSP allows blob: images), or null if there's no cover.
 export async function coverLink(name: string) {
+  if (links.has(name)) return knownCover(name);
   const file = `covers/${name}.jpg`;
   if (!(await exists(file, appData))) return null;
-  return URL.createObjectURL(new Blob([await readFile(file, appData)], { type: "image/jpeg" }));
+  const picture = new Blob([await readFile(file, appData)], { type: "image/jpeg" });
+  // a newer one may have been saved while this was reading
+  return knownCover(name) ?? keepLink(name, picture);
 }

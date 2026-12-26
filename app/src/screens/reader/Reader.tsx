@@ -22,7 +22,7 @@ import {
   markNovelOpened,
 } from "../../library/db";
 import { loadBook, tocHrefs } from "../../library/books";
-import { chapterFromHref, paragraphAt, positionHref } from "../../library/position";
+import { chapterFromHref, paragraphAt, paragraphOnly, positionHref } from "../../library/position";
 import { finishedChapter } from "../../library/finished";
 import { timeLeft, wordsLeft } from "../../library/timeleft";
 import { applySwaps, curlyPage, hideMyFilters, tidy } from "../../library/clean";
@@ -46,6 +46,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
   const viewRef = useRef<FoliateView | null>(null);
   const bookIdRef = useRef<number | null>(null);
   const novelRef = useRef<NovelBook | null>(null);
+  const fixKeyRef = useRef<string | null>(null); // what your fixes point at: the novel's key, or the EPUB's
   const lastIndexRef = useRef<number | null>(null);
   const tocHrefsRef = useRef<string[]>([]);
   const startedRef = useRef(false);
@@ -73,8 +74,11 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
   }, [barsHidden]);
 
   function handleKey(e: KeyboardEvent) {
-    if (e.key === "ArrowRight") viewRef.current?.goRight();
-    if (e.key === "ArrowLeft") viewRef.current?.goLeft();
+    // while you type, the arrows move around the box instead of turning the page
+    // closest and not instanceof, because keys also come from inside the book's iframe
+    const typing = (e.target as Element | null)?.closest?.("input, textarea, select");
+    if (e.key === "ArrowRight" && !typing) viewRef.current?.goRight();
+    if (e.key === "ArrowLeft" && !typing) viewRef.current?.goLeft();
     if (e.key === "Escape") {
       setShowSettings(false);
       setBarsHidden(true);
@@ -164,10 +168,10 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
   }, [settings]);
 
   // Your swaps and hidden lines, right on the page: no reload, so a change shows instantly.
-  // Only the whole library ones plus this novel's own, another novel's stay out.
+  // Only the whole library ones plus this novel's or book's own, another one's stay out.
   function applyMyFixes(doc: Document) {
-    const key = novelRef.current?.key;
-    if (key === undefined) return;
+    const key = fixKeyRef.current;
+    if (key === null) return;
     const fixes = settingsRef.current;
     applySwaps(doc, fixes.swaps.filter((swap) => swap.novel === undefined || swap.novel === key));
     hideMyFilters(doc, [...fixes.filters, ...fixes.novelFilters.filter((f) => f.novel === key).map((f) => f.find)]);
@@ -193,6 +197,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
 
     bookIdRef.current = id;
     novelRef.current = null;
+    fixKeyRef.current = loaded.row.key;
     lastIndexRef.current = null;
     setReadChapters(new Set(JSON.parse(loaded.row.read)));
     const store = await load("nyxa.json");
@@ -245,6 +250,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
       : undefined;
 
     novelRef.current = book;
+    fixKeyRef.current = book.key;
     lastIndexRef.current = null;
     setReadChapters(new Set(book.chapters.filter((c) => c.read).map((c) => c.number)));
     await openBook(book, position);
@@ -274,13 +280,13 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
     setHiding(null);
     if (!yes) return;
     // a whole library one goes in filters, a this novel one remembers which novel
-    if (everywhere || !novelRef.current) saveFix({ ...settings, filters: [...settings.filters, picked] });
-    else saveFix({ ...settings, novelFilters: [...settings.novelFilters, { find: picked, novel: novelRef.current.key }] });
+    if (everywhere || !fixKeyRef.current) saveFix({ ...settings, filters: [...settings.filters, picked] });
+    else saveFix({ ...settings, novelFilters: [...settings.novelFilters, { find: picked, novel: fixKeyRef.current }] });
   }
 
   function swapWords(replace: string, everywhere: boolean) {
     // a whole library swap just has no novel on it
-    const novel = everywhere ? undefined : novelRef.current?.key;
+    const novel = everywhere ? undefined : fixKeyRef.current ?? undefined;
     saveFix({ ...settings, swaps: [...settings.swaps, { find: picked, replace, novel }] });
   }
 
@@ -364,7 +370,8 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
         saveNovelPosition(novel.novelId, novel.chapters[index].number, paragraphAt(e.detail.range));
         const finished = finishedChapter(lastIndexRef.current, index);
         lastIndexRef.current = index;
-        if (finished !== null) markRead(novel.chapters[finished].number, true);
+        // a chapter that only showed an error wasn't read
+        if (finished !== null && !novel.failed.has(finished)) markRead(novel.chapters[finished].number, true);
         syncSoon();
       } else {
         // only a page you turned yourself counts as reading on (see saveBookPosition)
@@ -412,9 +419,13 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
 
     if (position) {
       // A place saved in another version of this book may not fit this one: start at the top.
-      await view.init({ lastLocation: position }).catch(() => {
-        if (viewRef.current === view) return view.init({ showTextStart: true });
-      });
+      // If only the exact letter is gone (a swap made that paragraph shorter), its paragraph is close enough.
+      await view
+        .init({ lastLocation: position })
+        .catch(() => view.init({ lastLocation: paragraphOnly(position) }))
+        .catch(() => {
+          if (viewRef.current === view) return view.init({ showTextStart: true });
+        });
     } else {
       await view.init({ showTextStart: true });
     }
@@ -485,13 +496,13 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
 
       {showContents && <div className="backdrop" onClick={() => setShowContents(false)}></div>}
 
-      {picked && novelRef.current && (
-        <FixBar key={picked} text={picked} onHide={(everywhere) => setHiding({ everywhere })} onSwap={swapWords} onClose={() => setPicked("")} />
+      {picked && fixKeyRef.current && (
+        <FixBar key={picked} text={picked} kind={novelRef.current ? "novel" : "book"} onHide={(everywhere) => setHiding({ everywhere })} onSwap={swapWords} onClose={() => setPicked("")} />
       )}
       {hiding && (
         <Confirm
           title="Hide lines"
-          message={`Hide every line that has “${picked}” in it? This counts for ${hiding.everywhere ? "all your novels" : "this novel only"}. You can undo it in Aa.`}
+          message={`Hide every line that has “${picked}” in it? This counts for ${hiding.everywhere ? "your whole library" : `this ${novelRef.current ? "novel" : "book"} only`}. You can undo it in Aa.`}
           no="Cancel"
           yes="Hide"
           onAnswer={hideLines}

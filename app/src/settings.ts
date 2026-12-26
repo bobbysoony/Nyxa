@@ -16,6 +16,7 @@ export type Settings = {
 
 // One "swap these words for those words" rule, made in the Reader with the Fix bar.
 // novel is the one novel it counts for, as "source path" (the same on every device, unlike the id)
+// for an EPUB it's the book's key
 // leave it out and it counts for the whole library
 export type Swap = { find: string; replace: string; novel?: string };
 // Same idea for "hide every line with these words", but only for the one novel it was made in
@@ -93,6 +94,10 @@ export function makeBookCSS(settings: Settings) {
     /* The same gap after every paragraph, whatever the site or the book's maker did */
     body p {
       margin: 0 0 ${settings.paragraphGap}em !important;
+    }
+    /* your hidden lines, some EPUBs have their own CSS that would show them again */
+    body p[hidden] {
+      display: none !important;
     }
   `;
 }

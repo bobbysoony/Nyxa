@@ -4,13 +4,14 @@ import "./FixBar.css";
 
 type FixBarProps = {
   text: string;
+  kind: "novel" | "book"; // what's open, for the "This novel" choice
   onHide: (everywhere: boolean) => void;
   onSwap: (replace: string, everywhere: boolean) => void;
   onClose: () => void;
 };
 
-// Shows up at the bottom of the Reader when you select some words in a novel
-function FixBar({ text, onHide, onSwap, onClose }: FixBarProps) {
+// Shows up at the bottom of the Reader when you select some words
+function FixBar({ text, kind, onHide, onSwap, onClose }: FixBarProps) {
   // null = the two buttons, a string = the "replace with" box is open and this is whats typed in it
   const [replace, setReplace] = useState<string | null>(null);
   // where the fix counts, starts on just this novel since thats the safer one
@@ -23,7 +24,7 @@ function FixBar({ text, onHide, onSwap, onClose }: FixBarProps) {
         label="Fix in"
         value={everywhere ? "library" : "novel"}
         options={[
-          { value: "novel", label: "This novel" },
+          { value: "novel", label: `This ${kind}` },
           { value: "library", label: "Whole library" },
         ]}
         onChange={(picked) => setEverywhere(picked === "library")}

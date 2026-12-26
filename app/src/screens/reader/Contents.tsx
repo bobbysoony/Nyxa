@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import type { TocItem } from "../../foliate";
 import "./Contents.css";
 
@@ -11,6 +12,30 @@ type ContentsProps = {
   onToggleRead?: (href: string) => void;
   onReadUpToHere?: () => void;
 };
+
+type VolumeProps = {
+  label: string;
+  chapters: TocItem[];
+  startsOpen: boolean;
+  entry: (item: TocItem) => ReactNode;
+};
+
+// Only draws its chapters while it's open, a long novel has thousands of them
+function Volume({ label, chapters, startsOpen, entry }: VolumeProps) {
+  const [open, setOpen] = useState(startsOpen);
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{label}</summary>
+      {open && (
+        <ol>
+          {chapters.map((chapter) => (
+            <li key={chapter.href}>{entry(chapter)}</li>
+          ))}
+        </ol>
+      )}
+    </details>
+  );
+}
 
 function Contents({
   toc,
@@ -56,14 +81,12 @@ function Contents({
         {toc.map((item) => (
           <li key={item.href + item.label}>
             {item.subitems?.length ? (
-              <details open={item.subitems.some((sub) => sub.label === current)}>
-                <summary>{item.label}</summary>
-                <ol>
-                  {item.subitems.map((sub) => (
-                    <li key={sub.href}>{entry(sub)}</li>
-                  ))}
-                </ol>
-              </details>
+              <Volume
+                label={item.label}
+                chapters={item.subitems}
+                startsOpen={item.subitems.some((sub) => sub.label === current)}
+                entry={entry}
+              />
             ) : (
               entry(item)
             )}

@@ -75,8 +75,9 @@ const originals = new WeakMap<Text, string>();
 
 // The reader's swaps, on a chapter that's already showing. Changes the text right there, no reload, so nothing flickers.
 // Only the story paragraphs, so the chapter title at the top stays as the site wrote it.
+// Any p and not just the ones right under body, EPUBs often put theirs inside a div or a section
 export function applySwaps(doc: Document, swaps: Swap[]) {
-  for (const p of doc.querySelectorAll("body > p")) {
+  for (const p of doc.querySelectorAll("p")) {
     const walker = doc.createTreeWalker(p, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
       const original = originals.get(node) ?? node.data;
@@ -109,8 +110,8 @@ export function curlyPage(doc: Document) {
 // The reader's filters, on a chapter that's already showing. Hidden, not removed,
 // so changing a filter shows the paragraph again and paragraph numbers (saved places) don't shift.
 export function hideMyFilters(doc: Document, myFilters: string[]) {
-  for (const p of doc.querySelectorAll<HTMLElement>("body > p")) {
-    p.hidden = !p.querySelector("img") && matchesMyFilter(tidy(p.textContent ?? ""), myFilters);
+  for (const p of doc.querySelectorAll<HTMLElement>("p")) {
+    p.hidden = !p.querySelector("img, svg") && matchesMyFilter(tidy(p.textContent ?? ""), myFilters);
   }
 }
 
