@@ -147,3 +147,11 @@ test("an apostrophe that starts a word after a space still curls the right way",
   expect(curlyQuotes("the '90s")).toBe("the ’90s");
   expect(curlyQuotes("'Emma'")).toBe("‘Emma’");
 });
+
+test("messy HTML keeps every word, and the junk still goes", () => {
+  // paragraphs that never close, a closing tag with no opening one, and an <em> that runs into the next paragraph
+  expect(cleanChapter("<p>One<p>Advertisement<p>Two")).toBe("<p>One</p><p>Two</p>");
+  expect(cleanChapter("<p>One</p></div><p>Advertisement</p><p>Two</p>")).toBe("<p>One</p><p>Two</p>");
+  expect(cleanChapter("<p>a <em>b</p><p>c</em> d</p>")).toBe("<p>a <em>b</em></p><p>c d</p>");
+  expect(cleanChapter("<p>I <3 you, 1 < 2 & more</p>")).toBe("<p>I &lt;3 you, 1 &lt; 2 &amp; more</p>");
+});
