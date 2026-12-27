@@ -25,7 +25,7 @@ function SyncBar() {
     };
   }, []);
 
-    // a reminder when Nyxa opens, so sync being off isn't a surprise later
+  // a reminder when Nyxa opens, so sync being off isn't a surprise later
   useEffect(() => {
     syncIsOn()
       .then((on) => !on && setMessage("Sync is off on this device"))

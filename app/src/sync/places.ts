@@ -1,3 +1,5 @@
+import { joinTicks } from "./ticks";
+
 // One novel's place, the way it goes in the sync file. Ids are different on every device,
 // so a novel is matched by its source and path instead, those are the same everywhere
 export type NovelPlace = {
@@ -15,12 +17,10 @@ export type NovelPlace = {
   read?: string; // read ticks as ranges, like "1-120,125" (see ticks.ts). Missing in older sync files
 };
 
-import { joinTicks } from "./ticks";
-
-export const keyOf = (place: NovelPlace) => `${place.source} ${place.path}`;
+export const keyOf = (place: { source: string; path: string }) => `${place.source} ${place.path}`;
 
 // Is a further along than b? Chapter first, then paragraph
-function further(a: NovelPlace, b: NovelPlace) {
+export function further(a: NovelPlace, b: NovelPlace) {
   if (a.chapter === null) return false;
   if (b.chapter === null) return true;
   return a.chapter > b.chapter || (a.chapter === b.chapter && a.paragraph > b.paragraph);

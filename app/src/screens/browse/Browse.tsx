@@ -5,6 +5,7 @@ import { queueChapters } from "../../library/download";
 import {
   getChapters,
   listNovels,
+  moveNovel,
   setReadUpTo,
   saveAutoDownload,
   saveNovel,
@@ -12,6 +13,9 @@ import {
   setAllRead,
   type LibraryRow,
 } from "../../library/db";
+import Confirm from "../../components/Confirm";
+import { rememberMove, sameName } from "../../sync/moved";
+import { scheduleSync } from "../../sync/sync";
 import ReadChapters, { type ReadChoice } from "./ReadChapters";
 import { lists, toList, type List } from "../../library/lists";
 import { statusLabel, toStatus } from "../../library/status";
@@ -38,12 +42,15 @@ function Browse({ onRead, novelId }: BrowseProps) {
   const [selection, setSelection] = useState<{ sourceId?: string; savedId?: number }>({});
   const [showAuto, setShowAuto] = useState(false);
   const [showRead, setShowRead] = useState(false);
+  const [moveMessage, setMoveMessage] = useState(""); // the "same chapter?" box, empty = closed
 
   const request = useRef(0);
   const libraryRow = library.find((row) => selection.savedId !== undefined
     ? row.id === selection.savedId
     : row.source === selection.sourceId && row.path === novel?.path);
   const libraryId = libraryRow?.id;
+  // the same novel in your library, but from another site
+  const elsewhere = novel && library.find((row) => row.source !== selection.sourceId && sameName(row.name, novel.name));
   const novelSource = sources.find((s) => s.id === selection.sourceId);
 
   useEffect(() => {
@@ -179,6 +186,32 @@ function Browse({ onRead, novelId }: BrowseProps) {
     }
   }
 
+  // Sites don't always number chapters the same, so you get to compare before anything moves
+  async function askMove() {
+    if (!elsewhere) return;
+    const number = elsewhere.last_chapter ?? 1;
+    const mine = (await getChapters(elsewhere.id)).find((chapter) => chapter.number === number);
+    const here = novel?.chapters?.[number - 1];
+    if (!here) return setStatus(`This site doesn't have chapter ${number} yet, so your place can't move here`);
+    setMoveMessage(`You're on "${mine?.name}". Here that chapter is "${here.name}". Is that the same one?`);
+  }
+
+  async function moveHere(yes: boolean) {
+    setMoveMessage("");
+    if (!yes || !novel || !elsewhere || !novelSource) return;
+    setStatus("Moving…");
+    try {
+      await moveNovel(elsewhere.id, novelSource.id, novel);
+      await rememberMove(elsewhere);
+      setSelection({ sourceId: novelSource.id, savedId: elsewhere.id });
+      setLibrary(await listNovels());
+      setStatus(`Moved to ${novelSource.name}`);
+      scheduleSync();
+    } catch (err) {
+      setStatus(`Couldn't move it: ${err}`);
+    }
+  }
+
   async function download(count: number) {
     if (!libraryId) return;
     await queueChapters(libraryId, count);
@@ -247,6 +280,8 @@ function Browse({ onRead, novelId }: BrowseProps) {
             {novel.chapters?.length ?? 0} chapters{seriesStatus && ` · ${seriesStatus}`}
           </p>
           <button onClick={addToLibrary} disabled={libraryId !== undefined}>{libraryId ? "In your library ✓" : "Add to library"}</button>
+          {elsewhere && <button onClick={askMove}>⇄ Move my {sources.find((s) => s.id === elsewhere.source)?.name} copy here</button>}
+          {moveMessage && <Confirm title={`Move to ${novelSource?.name}?`} message={moveMessage} no="No" yes="Yes, move it" onAnswer={moveHere} />}
           {libraryId && (
             <div className="download">
               <button onClick={() => onRead(libraryId)}>📖 Read</button>

@@ -5,6 +5,7 @@ import type { NovelPlace } from "./places";
 import { describeSync } from "./summary";
 import type { BookPlace } from "./book";
 import type { SettingTimes } from "./look";
+import type { Moved } from "./moved";
 
 const FILES = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
@@ -24,6 +25,7 @@ export type SyncFile = {
   settingsAt?: number;
   settingTimes?: SettingTimes;
   novels?: NovelPlace[];
+  moved?: Moved; // novels that went to another site, so no device brings the old one back
   books?: BookPlace[];
 };
 

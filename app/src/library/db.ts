@@ -2,8 +2,8 @@ import Database from "@tauri-apps/plugin-sql";
 import type { ChapterItem, SourceNovel } from "../sources/types";
 import { toList, type List } from "./lists";
 import { shouldComplete, shouldPause, toStatus, type Status } from "./status";
-import type { NovelPlace } from "../sync/places";
-import { fromRanges, toRanges } from "../sync/ticks";
+import { further, keyOf, type NovelPlace } from "../sync/places";
+import { fromRanges, joinTicks, toRanges } from "../sync/ticks";
 import type { BookPlace } from "../sync/book";
 
 export type NovelRow = {
@@ -226,6 +226,35 @@ export async function takeNovelPlace(place: NovelPlace) {
      WHERE source = $5 AND path = $6`,
     [place.chapter, place.paragraph, place.list, place.changedAt, place.source, place.path],
   );
+}
+
+// Points a novel at another site. It keeps its row, and chapters are matched by number, so downloads stay where they are.
+// If you already added it from that site, the two become one: the further place, and the ticks from both
+export async function moveNovel(novelId: number, source: string, novel: SourceNovel) {
+  const db = await getDb();
+  const from = await getNovel(novelId);
+  const chapters = novel.chapters ?? [];
+  if (!from || chapters.length === 0) throw new Error("nothing to move");
+
+  const places = await listNovelPlaces();
+  const old = places.find((place) => keyOf(place) === keyOf(from))!;
+  const copy = places.find((place) => keyOf(place) === keyOf({ source, path: novel.path }));
+  const best = copy && further(copy, old) ? copy : old;
+
+  await saveChapterList(novelId, chapters);
+  // chapters this site doesn't have would never load, but one you downloaded still opens
+  await db.execute("DELETE FROM chapters WHERE novel_id = $1 AND number > $2 AND downloaded = 0", [novelId, chapters.length]);
+  if (copy) {
+    // the chapters first, they point at the novel
+    await db.execute("DELETE FROM chapters WHERE novel_id = (SELECT id FROM novels WHERE source = $1 AND path = $2)", [source, novel.path]);
+    await db.execute("DELETE FROM novels WHERE source = $1 AND path = $2", [source, novel.path]);
+  }
+  await db.execute("UPDATE novels SET source = $1, path = $2 WHERE id = $3", [source, novel.path, novelId]);
+
+  // a new time, so your other devices take this place
+  const place = { ...best, source, path: novel.path, read: copy ? joinTicks(old.read, copy.read) : old.read, changedAt: Date.now() };
+  await takeNovelPlace(place);
+  await takeTicks([place]);
 }
 
 export async function setChapterRead(novelId: number, number: number, read: boolean) {

@@ -1,6 +1,6 @@
 import { sources } from "../sources";
 import type { ChapterItem } from "../sources/types";
-import { chapterPaths, novelsForUpdate, moveIfFinished, saveChapterList, saveNovelStatus, setBackFromHiatus } from "./db";
+import { chapterPaths, getNovel, novelsForUpdate, moveIfFinished, saveChapterList, saveNovelStatus, setBackFromHiatus } from "./db";
 import { cameOffHiatus, toStatus } from "./status";
 import { toList } from "./lists";
 import { queueChapters, sleep } from "./download";
@@ -36,6 +36,8 @@ export async function checkForUpdates(onProgress: (check: Check) => void, covers
         const source = sources.find((s) => s.id === novel.source);
         if (!source) throw new Error(`no source called ${novel.source} on this device`);
         const site = await source.parseNovel(novel.path);
+        // you can move a novel while this waits for the old site, and its whole list would go in twice
+        if ((await getNovel(novel.id))?.source !== novel.source) throw new Error("it moved to another site");
         // a cover that won't download shouldn't count as a failed check, the chapters are what matter
         if (covers && site.cover) await refreshCover(`novel-${novel.id}`, site.cover).catch(console.error);
         const chapters = await chapterPaths(novel.id);

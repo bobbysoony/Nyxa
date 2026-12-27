@@ -6,6 +6,7 @@ import { googleReady, restoreSignIn, SignInError } from "./google";
 import { keyOf, mergePlaces, missingHere, type NovelPlace } from "./places";
 import { deviceName } from "./device";
 import { mergeBooks, type BookPlace } from "./book";
+import { joinMoved, notMoved, type Moved } from "./moved";
 import { syncReadingSettings } from "./settingsStore";
 import { load } from "@tauri-apps/plugin-store";
 
@@ -128,14 +129,19 @@ async function syncOnce() {
   const keep = new Set(keepMine);
   const me = await deviceName();
 
+  // kept on this device too, in case an older Nyxa saves the file without it
+  const moved = joinMoved(await store.get<Moved>("moved"), file?.moved);
+  await store.set("moved", moved);
+  const theirs = notMoved(file?.novels ?? [], moved);
+
   // each of this device's places says it came from here, so with 3 devices the bar names the one that moved it
-  const mine = (await listNovelPlaces()).map(place => ({
+  const mine = notMoved(await listNovelPlaces(), moved).map(place => ({
     ...place,
     device: me,
   }));
 
   const { take, ahead, joined, changed, file: novels } = mergePlaces(
-    mine, file?.novels ?? [], keep, lastSynced
+    mine, theirs, keep, lastSynced
   );
 
   for (const place of take) await takeNovelPlace(place);
@@ -151,7 +157,7 @@ async function syncOnce() {
 
   let added: NovelPlace[] = [];
   try {
-    if (!file || changed || books.changed || look.upload) {
+    if (!file || changed || theirs.length !== file.novels?.length || books.changed || look.upload) {
       await saveSyncFile({
         savedAt: Date.now(),
         device: me,
@@ -159,6 +165,7 @@ async function syncOnce() {
         settingTimes: look.stamps,
         settingsAt: Math.max(0, ...Object.values(look.stamps)),
         novels,
+        moved,
         books: books.file,
       });
     }
