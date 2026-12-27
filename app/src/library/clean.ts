@@ -1,4 +1,5 @@
-import * as cheerio from "cheerio";
+// slim leaves out a second HTML parser the sources don't use either, so the Reader has a lot less to load
+import * as cheerio from "cheerio/slim";
 import type { Swap } from "../settings";
 
 // Each rule is one kind of junk line that sites add to chapters.
@@ -30,6 +31,7 @@ export function tidy(text: string) {
 // so the ' in don't and in James' becomes a closing one, which is the right mark for those too.
 // before is the character just in front of the text, for text that carries on after a tag like <em>
 export function curlyQuotes(text: string, before = "") {
+  if (!/['"]/.test(text)) return text; // nothing to turn, so don't go through every letter
   // 'em and '90s are cut-off words, not quotes, so they always get the closing one even after a space
   text = text.replace(/'(?=em\b|\d)/g, "’");
   let out = "";
@@ -118,7 +120,9 @@ export function hideMyFilters(doc: Document, myFilters: string[]) {
 // Takes a chapter's HTML and gives back a copy without the junk paragraphs,
 // and with the credit lines gathered into one line at the end.
 export function cleanChapter(html: string) {
-  const $ = cheerio.load(html, null, false); // false = a piece of a page, so no <html> or <body> gets added
+  // utf8 = quotes and dashes stay as they are, instead of turning into codes like &#x2014;
+  const plain = { xml: { xmlMode: false, encodeEntities: "utf8" as const } };
+  const $ = cheerio.load(html, plain, false); // false = a piece of a page, so no <html> or <body> gets added
   const credits = new Set<string>(); // a Set keeps each credit once, however many times the chapter repeats it
   $("p").each((_, p) => {
     if ($(p).find("img").length > 0) return; // a picture is never junk

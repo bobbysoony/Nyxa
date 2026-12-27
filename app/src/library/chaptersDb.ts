@@ -83,10 +83,11 @@ export async function clearUpdates() {
   await db.execute("UPDATE chapters SET cleared = 1 WHERE found_at IS NOT NULL AND cleared = 0");
 }
 
+// Only the columns in ChapterRow. A long novel has thousands of rows, so every extra column adds up
 export async function getChapters(novelId: number) {
   const db = await getDb();
   return db.select<ChapterRow[]>(
-    "SELECT * FROM chapters WHERE novel_id = $1 ORDER BY number",
+    "SELECT id, novel_id, number, name, path, volume, downloaded, read FROM chapters WHERE novel_id = $1 ORDER BY number",
     [novelId],
   );
 }

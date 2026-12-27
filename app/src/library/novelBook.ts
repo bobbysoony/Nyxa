@@ -1,7 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type NovelRow } from "./novelsDb";
-import { type ChapterRow } from "./chaptersDb";
-import { getDb } from "./db";
+import { getNovel } from "./novelsDb";
+import { getChapters, type ChapterRow } from "./chaptersDb";
 import { escapeHtml } from "../sources/html";
 import { sources } from "../sources";
 import type { Source } from "../sources/types";
@@ -9,7 +8,6 @@ import type { FoliateBook, FoliateSection } from "../foliate";
 import { findParagraph } from "./position";
 import { cleanChapter } from "./clean";
 import { chapterCache } from "./chapterCache";
-
 
 export type Volume = {
   label: string;
@@ -83,14 +81,10 @@ export type NovelBook = FoliateBook & {
 // Your own hidden lines and swaps aren't baked in here: the Reader puts them on the page after it loads,
 // so changing one shows right away without reopening the book.
 export async function makeNovelBook(novelId: number): Promise<NovelBook | null> {
-  const db = await getDb();
-  const novels = await db.select<NovelRow[]>("SELECT * FROM novels WHERE id = $1", [novelId]);
-  const chapters = await db.select<ChapterRow[]>(
-    "SELECT * FROM chapters WHERE novel_id = $1 ORDER BY number",
-    [novelId],
-  );
-  if (novels.length === 0 || chapters.length === 0) return null;
-  const source = sources.find((s) => s.id === novels[0].source);
+  const novel = await getNovel(novelId);
+  const chapters = await getChapters(novelId);
+  if (!novel || chapters.length === 0) return null;
+  const source = sources.find((s) => s.id === novel.source);
 
   const failed = new Set<number>();
   const openChapter = chapterCache((index) => chapterBody(chapters[index], source), chapters.length);
@@ -142,11 +136,11 @@ export async function makeNovelBook(novelId: number): Promise<NovelBook | null> 
 
   return {
     novelId,
-    key: `${novels[0].source} ${novels[0].path}`,
+    key: `${novel.source} ${novel.path}`,
     chapters,
     places,
     failed,
-    metadata: { title: novels[0].name },
+    metadata: { title: novel.name },
     sections,
     toc,
     resolveHref(href) {

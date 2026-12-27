@@ -32,6 +32,7 @@ async function thumbnail(image: Blob) {
   const canvas = document.createElement("canvas");
   Object.assign(canvas, thumbnailSize(bitmap.width, bitmap.height));
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close(); // the full size picture can be many MB, so don't keep it around
   return new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.85));
 }
 

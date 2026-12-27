@@ -63,7 +63,7 @@ test("saving a new cover replaces the old link", async () => {
   readFile.mockResolvedValue(new Uint8Array([1]));
   const old = await coverLink("book-3");
   const revoke = vi.spyOn(URL, "revokeObjectURL");
-  vi.stubGlobal("createImageBitmap", async () => ({ width: 10, height: 10 }));
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 10, height: 10, close() {} }));
   vi.stubGlobal("document", {
     createElement: () => ({ getContext: () => ({ drawImage() {} }), toBlob: (done: (b: Blob) => void) => done(new Blob(["new"])) }),
   });
