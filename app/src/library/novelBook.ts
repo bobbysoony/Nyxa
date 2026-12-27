@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { getDb, type ChapterRow, type NovelRow } from "./db";
+import { type NovelRow } from "./novelsDb";
+import { type ChapterRow } from "./chaptersDb";
+import { getDb } from "./db";
 import { escapeHtml } from "../sources/html";
 import { sources } from "../sources";
 import type { Source } from "../sources/types";

@@ -233,6 +233,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap; /* so a longer question, like the account one, goes onto two lines instead of squashing */
   gap: 12px;
   padding: 4px 16px;
   font-size: 0.85em;

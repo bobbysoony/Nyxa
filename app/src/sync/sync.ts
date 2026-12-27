@@ -1,8 +1,10 @@
-import { listBookPlaces, listNovelPlaces, saveNovel, takeBookPlace, takeNovelPlace, takeTicks } from "../library/db";
+import { listNovelPlaces, saveNovel, takeNovelPlace } from "../library/novelsDb";
+import { takeTicks } from "../library/chaptersDb";
+import { listBookPlaces, takeBookPlace } from "../library/booksDb";
 import { sources } from "../sources";
 import { downloadCover } from "../library/covers";
-import { loadSyncFile, saveSyncFile } from "./drive";
-import { googleReady, restoreSignIn, SignInError } from "./google";
+import { loadSyncFile, saveSyncFile, type SyncFile } from "./drive";
+import { currentAccount, googleReady, restoreSignIn, SignInError, signOut } from "./google";
 import { keyOf, mergePlaces, missingHere, type NovelPlace } from "./places";
 import { deviceName } from "./device";
 import { mergeBooks, type BookPlace } from "./book";
@@ -15,6 +17,38 @@ import { load } from "@tauri-apps/plugin-store";
 export async function syncIsOn() {
   const store = await load("nyxa.json");
   return (await store.get<boolean>("syncOn")) !== false;
+}
+
+// Signed in with a different Google account than this device last synced with, and that one already has a Nyxa library.
+// Nyxa waits for you to pick instead of mixing the two for good
+export type AccountQuestion = { was: string; now: string; file: SyncFile };
+let accountQuestion: AccountQuestion | null = null;
+const accountListeners = new Set<(question: AccountQuestion | null) => void>();
+export function watchAccountQuestion(listener: (question: AccountQuestion | null) => void) {
+  accountListeners.add(listener);
+  listener(accountQuestion);
+  return () => {
+    accountListeners.delete(listener);
+  };
+}
+
+function askAboutAccount(question: AccountQuestion | null) {
+  accountQuestion = question;
+  for (const listener of accountListeners) listener(question);
+}
+
+// Mix them: this device syncs with the new account from now on, and both libraries end up in it
+export async function mixLibraries() {
+  const store = await load("nyxa.json");
+  await store.set("syncAccount", accountQuestion?.now);
+  askAboutAccount(null);
+  await syncNow();
+}
+
+// Sign out: nothing gets mixed. Sign in with the old account again to carry on with that one
+export async function keepThemApart() {
+  askAboutAccount(null);
+  await signOut();
 }
 
 export async function setSyncOn(on: boolean) {
@@ -117,13 +151,24 @@ export function scheduleSync() {
 }
 
 async function syncOnce() {
-  if (!googleReady || !(await syncIsOn()) || !(await restoreSignIn())) return null;
+  if (!googleReady || !(await syncIsOn())) return null;
+  if (!(await restoreSignIn())) {
+    askAboutAccount(null); // you signed out, so there's no other account to ask about
+    return null;
+  }
 
   // When this sync started, not when it ended: something you read during the sync is newer than it
   const startedAt = Date.now();
   const store = await load("nyxa.json");
   const lastSynced = (await store.get<number>("lastSynced")) ?? 0;
   const file = await loadSyncFile();
+  // Which account this device synced with last. Older copies of Nyxa never saved it, then whatever you're signed in with is fine
+  const email = currentAccount()?.email ?? "";
+  const was = await store.get<string>("syncAccount");
+  if (was && was !== email && file) {
+    askAboutAccount({ was, now: email, file });
+    return null;
+  }
   const look = await syncReadingSettings(file);
   // only the Stays made before this sync started count as done after it
   const keep = new Set(keepMine);
@@ -172,6 +217,7 @@ async function syncOnce() {
     for (const key of keep) keepMine.delete(key);
     // only after Drive has this device's places, a sync that failed halfway hasn't really synced
     await store.set("lastSynced", startedAt);
+    await store.set("syncAccount", email);
     added = await addMissing(missingHere(mine, novels));
   } finally {
     // even when the save fails, so the sync bar still shows what came in

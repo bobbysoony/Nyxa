@@ -4,7 +4,7 @@ import type { FoliateBook } from "../foliate";
 import { getTitle } from "./getTitle";
 import { bookKey, fingerprint, type Bytes } from "./bookKey";
 import { saveCover } from "./covers";
-import { getBook, getBookByKey, listBooks, saveBook, saveBookChapters, saveBookPosition, saveBookRead } from "./db";
+import { getBook, getBookByKey, listBooks, saveBook, saveBookChapters, saveBookPosition, saveBookRead } from "./booksDb";
 
 const appData = { baseDir: BaseDirectory.AppData };
 

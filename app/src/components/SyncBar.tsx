@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { goThere, stayHere, watchSync, watchSyncStatus, type SyncStatus, syncIsOn } from "../sync/sync";
+import {
+  goThere, keepThemApart, mixLibraries, stayHere, syncIsOn, watchAccountQuestion, watchSync, watchSyncStatus,
+  type AccountQuestion, type SyncStatus,
+} from "../sync/sync";
+import { timeAgo } from "../library/timeleft";
 import type { NovelPlace } from "../sync/places";
 
 type Question = { place: NovelPlace; device: string };
@@ -14,6 +18,11 @@ function SyncBar() {
   const [status, setStatus] = useState<SyncStatus | null>(null);
 
   useEffect(() => watchSyncStatus(setStatus), []);
+
+  const [account, setAccount] = useState<AccountQuestion | null>(null);
+  const [showWhat, setShowWhat] = useState(false);
+
+  useEffect(() => watchAccountQuestion(setAccount), []);
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -74,6 +83,30 @@ function SyncBar() {
     const timer = setTimeout(() => setMessage(""), 8_000);
     return () => clearTimeout(timer);
   }, [message]);
+
+  // Before Go / Stay: nothing syncs until this is answered
+  if (account) {
+    const { was, now, file } = account;
+    const names = [...(file.novels ?? []).map((n) => n.name), ...(file.books ?? []).map((b) => b.title)];
+    return (
+      <div className="top-bar" role="status">
+        <span>
+          {now} already has a Nyxa library. This device was syncing with {was}.
+        </span>
+        <button onClick={() => setShowWhat(!showWhat)} aria-expanded={showWhat}>
+          Show what's there
+        </button>
+        <button onClick={() => mixLibraries().catch(console.error)}>Mix them</button>
+        <button onClick={() => keepThemApart().catch(console.error)}>Sign out</button>
+        {showWhat && (
+          <span className="sync-note">
+            {names.length} titles, last synced on {file.device} {timeAgo(file.savedAt)}: {names.slice(0, 10).join(", ")}
+            {names.length > 10 ? " and more" : ""}
+          </span>
+        )}
+      </div>
+    );
+  }
 
   if (question) {
     const { place, device } = question;

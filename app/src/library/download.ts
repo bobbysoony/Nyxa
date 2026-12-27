@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { getDb, type ChapterRow } from "./db";
+import { type ChapterRow } from "./chaptersDb";
+import { getDb } from "./db";
 import { failReason, makePool, withRetry, type Pool } from "./pool";
 import { sources } from "../sources";
 import type { Source } from "../sources/types";

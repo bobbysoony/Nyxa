@@ -10,7 +10,7 @@ import Updates from "./screens/updates/Updates";
 import Notifications from "./components/Notifications";
 import Fps from "./components/Fps";
 import { checkForUpdates, type Check } from "./library/updates";
-import { countBadges } from "./library/db";
+import { countBadges } from "./library/chaptersDb";
 import DownloadBar from "./components/DownloadBar";
 import SyncBar from "./components/SyncBar";
 import AccountMenu from "./components/AccountMenu";

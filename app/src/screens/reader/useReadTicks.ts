@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { markReadBefore, saveBookRead, setChapterRead } from "../../library/db";
-import { finishedChapter } from "../../library/finished";
+import { markReadBefore, setChapterRead } from "../../library/chaptersDb";
+import { saveBookRead } from "../../library/booksDb";
+import { finishedChapters } from "../../library/finished";
 import type { NovelBook } from "../../library/novelBook";
 
 // Which chapters of the open novel or EPUB are ticked as read.
@@ -32,15 +33,16 @@ export function useReadTicks(novelRef: RefObject<NovelBook | null>, bookIdRef: R
     });
   }
 
-  // You're in this chapter now. If you came from the one before it, you finished that one
-  function reachedChapter(index: number) {
-    const finished = finishedChapter(lastIndexRef.current, index);
+  // You're in this chapter now. If you came from the one before it, or scrolled past a few, you finished those
+  function reachedChapter(index: number, scrolled: boolean) {
+    const finished = finishedChapters(lastIndexRef.current, index, scrolled);
     lastIndexRef.current = index;
-    if (finished === null) return;
     const novel = novelRef.current;
-    if (!novel) markRead(finished, true);
-    // a chapter that only showed an error wasn't read
-    else if (!novel.failed.has(finished)) markRead(novel.chapters[finished].number, true);
+    for (const chapter of finished) {
+      if (!novel) markRead(chapter, true);
+      // a chapter that only showed an error wasn't read
+      else if (!novel.failed.has(chapter)) markRead(novel.chapters[chapter].number, true);
+    }
   }
 
   function readUpToHere() {

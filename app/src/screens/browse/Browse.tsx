@@ -2,17 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { sources } from "../../sources";
 import type { NovelItem, SourceNovel } from "../../sources/types";
 import { queueChapters } from "../../library/download";
-import {
-  getChapters,
-  listNovels,
-  moveNovel,
-  setReadUpTo,
-  saveAutoDownload,
-  saveNovel,
-  saveNovelList,
-  setAllRead,
-  type LibraryRow,
-} from "../../library/db";
+import { listNovels, moveNovel, saveAutoDownload, saveNovel, saveNovelList, type LibraryRow } from "../../library/novelsDb";
+import { getChapters, setReadUpTo, setAllRead } from "../../library/chaptersDb";
 import Confirm from "../../components/Confirm";
 import { rememberMove, sameName } from "../../sync/moved";
 import { scheduleSync } from "../../sync/sync";

@@ -1,17 +1,21 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { defaultSettings } from "../settings";
 import { loadSyncFile, saveSyncFile, type SyncFile } from "./drive";
-import { restoreSignIn } from "./google";
-import { setSyncOn, syncNow, watchSyncStatus } from "./sync";
+import { currentAccount, restoreSignIn, signOut } from "./google";
+import { keepThemApart, mixLibraries, setSyncOn, syncNow, watchAccountQuestion, watchSyncStatus } from "./sync";
 
 vi.mock("./drive", () => ({ loadSyncFile: vi.fn(), saveSyncFile: vi.fn() }));
 vi.mock("./google", () => ({
   googleReady: true,
   restoreSignIn: vi.fn(),
+  currentAccount: vi.fn(),
+  signOut: vi.fn(),
   SignInError: class extends Error {},
 }));
 vi.mock("./device", () => ({ deviceName: async () => "PC" }));
-vi.mock("../library/db", () => ({ listNovelPlaces: async () => [], listBookPlaces: async () => [] }));
+vi.mock("../library/novelsDb", () => ({ listNovelPlaces: async () => [] }));
+vi.mock("../library/chaptersDb", () => ({}));
+vi.mock("../library/booksDb", () => ({ listBookPlaces: async () => [] }));
 // a pretend nyxa.json, emptied before each test
 const saved = new Map<string, unknown>();
 vi.mock("@tauri-apps/plugin-store", () => ({
@@ -82,4 +86,60 @@ test("a sync remembers when it started, for spotting clashes next time", async (
   const before = Date.now();
   await syncNow();
   expect(saved.get("lastSynced")).toBeGreaterThanOrEqual(before);
+});
+
+// signed in as new@, but this device last synced with old@
+function switchedAccount() {
+  saved.set("syncAccount", "old@gmail.com");
+  vi.mocked(currentAccount).mockReturnValue({
+    name: "Reader", email: "new@gmail.com", accessToken: "", refreshToken: "", expiresAt: 0,
+  });
+}
+
+test("another account that already has a library: nothing is mixed until you pick", async () => {
+  switchedAccount();
+  const asked = vi.fn();
+  const stop = watchAccountQuestion(asked);
+  try {
+    await syncNow();
+    expect(saveSyncFile).not.toHaveBeenCalled();
+    expect(asked).toHaveBeenLastCalledWith(expect.objectContaining({ was: "old@gmail.com", now: "new@gmail.com" }));
+    await mixLibraries(); // Mix them
+    expect(saveSyncFile).toHaveBeenCalled();
+    expect(saved.get("syncAccount")).toBe("new@gmail.com");
+    expect(asked).toHaveBeenLastCalledWith(null);
+  } finally {
+    stop();
+  }
+});
+
+test("another account with an empty Drive just starts syncing, there's nothing to mix", async () => {
+  switchedAccount();
+  vi.mocked(loadSyncFile).mockResolvedValue(null);
+  await syncNow();
+  expect(saveSyncFile).toHaveBeenCalled();
+  expect(saved.get("syncAccount")).toBe("new@gmail.com");
+});
+
+test("Sign out on the question signs out and mixes nothing", async () => {
+  switchedAccount();
+  await syncNow();
+  await keepThemApart();
+  expect(signOut).toHaveBeenCalled();
+  expect(saveSyncFile).not.toHaveBeenCalled();
+});
+
+test("signing out from the menu takes the question away too", async () => {
+  switchedAccount();
+  const asked = vi.fn();
+  const stop = watchAccountQuestion(asked);
+  try {
+    await syncNow();
+    expect(asked).toHaveBeenLastCalledWith(expect.objectContaining({ now: "new@gmail.com" }));
+    vi.mocked(restoreSignIn).mockResolvedValue(null);
+    await syncNow();
+    expect(asked).toHaveBeenLastCalledWith(null);
+  } finally {
+    stop();
+  }
 });

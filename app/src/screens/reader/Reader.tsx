@@ -9,15 +9,9 @@ import { tapAction } from "./taps";
 import type { FoliateBook, FoliateView, RelocateDetail } from "../../foliate";
 import { makeNovelBook, type NovelBook } from "../../library/novelBook";
 import Contents from "./Contents.tsx";
-import {
-  getBook,
-  getChapters,
-  getNovel,
-  saveBookPosition,
-  saveNovelPosition,
-  markBookOpened,
-  markNovelOpened,
-} from "../../library/db";
+import { getNovel, saveNovelPosition, markNovelOpened } from "../../library/novelsDb";
+import { getChapters } from "../../library/chaptersDb";
+import { getBook, saveBookPosition, markBookOpened } from "../../library/booksDb";
 import { loadBook, tocHrefs } from "../../library/books";
 import { chapterFromHref, paragraphAt, paragraphOnly, positionHref } from "../../library/position";
 import { timeLeft, wordsLeft } from "../../library/timeleft";
@@ -298,11 +292,12 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
       setProgress(Math.round((e.detail.fraction ?? 0) * 100));
       setWords(remaining);
 
+      const scrolled = e.detail.reason === "scroll";
       const novel = novelRef.current;
       if (novel) {
         const index = e.detail.section?.current ?? 0;
         saveNovelPosition(novel.novelId, novel.chapters[index].number, paragraphAt(e.detail.range));
-        reachedChapter(index);
+        reachedChapter(index, scrolled);
         syncSoon();
       } else {
         // only a page you turned yourself counts as reading on (see saveBookPosition)
@@ -310,7 +305,7 @@ function Reader({ settings, onSettingsChange, novelId, bookId, onShowNovel }: Re
         if (bookIdRef.current) saveBookPosition(bookIdRef.current, e.detail.cfi, moved);
         if (moved) syncSoon();
         const index = tocHrefsRef.current.indexOf(e.detail.tocItem?.href ?? "");
-        if (index >= 0) reachedChapter(index);
+        if (index >= 0) reachedChapter(index, scrolled);
       }
     });
 

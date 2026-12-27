@@ -1,19 +1,26 @@
 import { expect, test } from "vitest";
-import { finishedChapter } from "./finished";
+import { finishedChapters } from "./finished";
 
 test("turning into the next chapter finishes the one before", () => {
-  expect(finishedChapter(4, 5)).toBe(4);
+  expect(finishedChapters(4, 5, false)).toEqual([4]);
+});
+
+test("one long scroll finishes every chapter it went past", () => {
+  expect(finishedChapters(4, 7, true)).toEqual([4, 5, 6]);
 });
 
 test("turning pages inside a chapter finishes nothing", () => {
-  expect(finishedChapter(5, 5)).toBe(null);
+  expect(finishedChapters(5, 5, false)).toEqual([]);
+  expect(finishedChapters(5, 5, true)).toEqual([]);
 });
 
 test("jumping ahead or going back finishes nothing", () => {
-  expect(finishedChapter(5, 40)).toBe(null);
-  expect(finishedChapter(5, 4)).toBe(null);
+  expect(finishedChapters(5, 40, false)).toEqual([]);
+  expect(finishedChapters(5, 4, false)).toEqual([]);
+  expect(finishedChapters(5, 2, true)).toEqual([]);
 });
 
 test("the first page after opening the novel finishes nothing", () => {
-  expect(finishedChapter(null, 0)).toBe(null);
+  expect(finishedChapters(null, 0, false)).toEqual([]);
+  expect(finishedChapters(null, 3, true)).toEqual([]);
 });

@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { groupVolumes, makeNovelBook } from "./novelBook";
-import type { ChapterRow } from "./db";
+import type { ChapterRow } from "./chaptersDb";
 
 const { select, parseChapter } = vi.hoisted(() => ({ select: vi.fn(), parseChapter: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => null })); // nothing is downloaded

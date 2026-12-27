@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
-import { listBooks, listNovels } from "../../library/db";
+import { listNovels } from "../../library/novelsDb";
+import { listBooks } from "../../library/booksDb";
 import { syncNow, watchSync } from "../../sync/sync";
 import type { Check } from "../../library/updates";
 import { addBook, moveOldBooks, prepareBooks, refreshBookCovers } from "../../library/books";

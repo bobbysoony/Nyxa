@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 // @ts-expect-error Node has this built in, the project just doesn't have Node's types
 import { DatabaseSync } from "node:sqlite";
-import { moveNovel, saveNovel } from "./db";
+import { moveNovel, saveNovel } from "./novelsDb";
 
 // A real SQLite in memory instead of Tauri's, made with Nyxa's own migrations
 const sqlite = new DatabaseSync(":memory:");

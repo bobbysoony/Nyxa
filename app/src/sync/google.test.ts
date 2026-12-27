@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { makeChallenge, randomText } from "./google";
+import { describe, expect, it, vi } from "vitest";
+import { fetch } from "@tauri-apps/plugin-http";
+import { accessToken } from "./google";
+import { setAccount } from "./googleAccount";
+import { makeChallenge, randomText } from "./googlePc";
+
+vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 
 describe("Google sign-in", () => {
   it("scrambles the verifier the way Google expects", async () => {
@@ -11,5 +16,22 @@ describe("Google sign-in", () => {
     const text = randomText();
     expect(text).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(randomText()).not.toBe(text);
+  });
+
+  it("doesn't hand out a pass if you switched account while Google was answering", async () => {
+    const account = (email: string) => ({ name: "Reader", email, accessToken: "", refreshToken: "long", expiresAt: 0 });
+    const other = account("new@gmail.com");
+    const answer = () => new Response(JSON.stringify({ access_token: "short", expires_in: 3600 }));
+
+    setAccount(account("old@gmail.com"));
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      setAccount(other);
+      return answer();
+    });
+    await expect(accessToken()).rejects.toThrow("Sign in first.");
+    expect(other.accessToken).toBe("");
+
+    vi.mocked(fetch).mockResolvedValueOnce(answer());
+    expect(await accessToken()).toBe("short");
   });
 });
