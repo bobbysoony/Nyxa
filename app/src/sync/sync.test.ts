@@ -1,5 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { defaultSettings } from "../settings";
+import { listNovelPlaces } from "../library/novelsDb";
+import { listBookPlaces } from "../library/booksDb";
 import { loadSyncFile, saveSyncFile, type SyncFile } from "./drive";
 import { currentAccount, restoreSignIn, signOut } from "./google";
 import { keepThemApart, mixLibraries, setSyncOn, syncNow, watchAccountQuestion, watchSyncStatus } from "./sync";
@@ -13,9 +15,9 @@ vi.mock("./google", () => ({
   SignInError: class extends Error {},
 }));
 vi.mock("./device", () => ({ deviceName: async () => "PC" }));
-vi.mock("../library/novelsDb", () => ({ listNovelPlaces: async () => [] }));
-vi.mock("../library/chaptersDb", () => ({}));
-vi.mock("../library/booksDb", () => ({ listBookPlaces: async () => [] }));
+vi.mock("../library/novelsDb", () => ({ listNovelPlaces: vi.fn(async () => []), takeNovelPlace: vi.fn() }));
+vi.mock("../library/chaptersDb", () => ({ takeTicks: vi.fn() }));
+vi.mock("../library/booksDb", () => ({ listBookPlaces: vi.fn(async () => []), takeBookPlace: vi.fn() }));
 // a pretend nyxa.json, emptied before each test
 const saved = new Map<string, unknown>();
 vi.mock("@tauri-apps/plugin-store", () => ({
@@ -95,6 +97,32 @@ function switchedAccount() {
     name: "Reader", email: "new@gmail.com", accessToken: "", refreshToken: "", expiresAt: 0,
   });
 }
+
+test("Mix them keeps the place that's further along, even when the other one is newer", async () => {
+  switchedAccount();
+  saved.set("lastSynced", 5000); // with the old account, after both places
+  const place = { source: "site", path: "a", name: "A", paragraph: 0, list: "reading" };
+  vi.mocked(listNovelPlaces).mockResolvedValue([{ ...place, chapter: 151, changedAt: 1000, read: "1-150" }]);
+  vi.mocked(loadSyncFile).mockResolvedValue({
+    savedAt: 1, device: "your phone", settings: defaultSettings,
+    novels: [{ ...place, chapter: 3, changedAt: 2000, read: "1-2", device: "your phone" }],
+  });
+  await syncNow();
+  await mixLibraries();
+  expect(vi.mocked(saveSyncFile).mock.lastCall?.[0].novels).toMatchObject([{ chapter: 151, read: "1-150" }]);
+  vi.mocked(listNovelPlaces).mockResolvedValue([]);
+});
+
+test("Mix them keeps the further place in an EPUB too", async () => {
+  switchedAccount();
+  saved.set("lastSynced", 5000);
+  const book = { key: "a", title: "A", read: [] };
+  vi.mocked(listBookPlaces).mockResolvedValue([{ ...book, position: "epubcfi(/6/20!/4/2)", changedAt: 1000 }]);
+  vi.mocked(loadSyncFile).mockResolvedValue({ ...file, books: [{ ...book, position: "epubcfi(/6/8!/4/2)", changedAt: 2000 }] });
+  await syncNow();
+  await mixLibraries();
+  expect(vi.mocked(saveSyncFile).mock.lastCall?.[0].books).toMatchObject([{ position: "epubcfi(/6/20!/4/2)" }]);
+});
 
 test("another account that already has a library: nothing is mixed until you pick", async () => {
   switchedAccount();

@@ -41,6 +41,7 @@ function askAboutAccount(question: AccountQuestion | null) {
 export async function mixLibraries() {
   const store = await load("nyxa.json");
   await store.set("syncAccount", accountQuestion?.now);
+  await store.set("lastSynced", 1); // that time was for the old account, so now the further place is kept
   askAboutAccount(null);
   await syncNow();
 }
@@ -197,7 +198,7 @@ async function syncOnce() {
     ...book,
     device: me,
   }));
-  const books = mergeBooks(myBooks, file?.books ?? []);
+  const books = mergeBooks(myBooks, file?.books ?? [], lastSynced === 1); // 1 = Mix them was just pressed
   for (const book of books.take) await takeBookPlace(book);
 
   let added: NovelPlace[] = [];

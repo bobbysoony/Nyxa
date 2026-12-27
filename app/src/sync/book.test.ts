@@ -21,3 +21,20 @@ test("a book only one device has stays in the file", () => {
   expect(file.map((b) => b.key).sort()).toEqual(["mine", "theirs"]);
   expect(changed).toBe(true);
 });
+
+test("Mix them keeps the further place and the ticks from both, whichever is newer", () => {
+  const far = { ...book("a", 100, "epubcfi(/6/20!/4/2)"), read: [0, 1, 2] };
+  const near = { ...book("a", 200, "epubcfi(/6/8!/4/6)"), read: [0, 5] };
+  const both = { ...far, read: [0, 1, 2, 5], changedAt: 201 };
+  expect(mergeBooks([far], [near], true)).toEqual({ take: [both], changed: true, file: [both] });
+  expect(mergeBooks([near], [far], true)).toEqual({ take: [both], changed: true, file: [both] });
+  // the other account's phone still has the near place, and takes this one on a normal sync
+  expect(mergeBooks([near], [both]).take).toEqual([both]);
+});
+
+test("Mix them with a book you never opened here takes the other place", () => {
+  const unopened = { ...book("a", 0), position: null };
+  const read = book("a", 100);
+  expect(mergeBooks([unopened], [read], true).file).toMatchObject([{ position: read.position }]);
+  expect(mergeBooks([read], [unopened], true).file).toMatchObject([{ position: read.position }]);
+});
