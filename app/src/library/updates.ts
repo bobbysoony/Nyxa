@@ -1,7 +1,7 @@
 import { sources } from "../sources";
 import type { ChapterItem } from "../sources/types";
-import { getNovel, novelsForUpdate, moveIfFinished, saveNovelStatus, setBackFromHiatus } from "./novelsDb";
-import { chapterPaths, saveChapterList } from "./chaptersDb";
+import { getNovel, novelsForUpdate, moveIfFinished, saveNovelStatus, setBackFromHiatus } from "../db/novelsDb";
+import { chapterPaths, saveChapterList } from "../db/chaptersDb";
 import { cameOffHiatus, toStatus } from "./status";
 import { toList } from "./lists";
 import { queueChapters, sleep } from "./download";

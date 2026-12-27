@@ -1,5 +1,5 @@
 import type { Settings } from "../settings";
-import { getNovel } from "./novelsDb";
+import { getNovel } from "../db/novelsDb";
 
 // Fixes made before 26d4b point at a novel by this device's id, and the same novel has another id on your phone.
 // This swaps each id for "source path" once. Returns null when there's nothing to swap

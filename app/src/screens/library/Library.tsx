@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
-import { listNovels } from "../../library/novelsDb";
-import { listBooks } from "../../library/booksDb";
-import { syncNow, watchSync } from "../../sync/sync";
+import { listNovels } from "../../db/novelsDb";
+import { listBooks } from "../../db/booksDb";
 import type { Check } from "../../library/updates";
-import { addBook, moveOldBooks, prepareBooks, refreshBookCovers } from "../../library/books";
 import { coverLink, knownCover } from "../../library/covers";
 import { continueReading, listTiles, searchTiles, sortTiles, type Sort, type Tile } from "../../library/shelf";
 import { lists, toList, type List } from "../../library/lists";
+import { addBook, moveOldBooks, prepareBooks, refreshBookCovers } from "../../epub/books";
+import { syncNow, watchSync } from "../../sync/sync";
 import Dropdown from "../../components/Dropdown";
 import Tick from "../../components/Tick";
 import "./Library.css";

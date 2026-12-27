@@ -1,5 +1,5 @@
-import { getDb } from "./db";
 import type { BookPlace } from "../sync/book";
+import { getDb } from "./db";
 
 export type BookRow = {
   id: number;

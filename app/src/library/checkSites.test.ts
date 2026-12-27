@@ -10,10 +10,10 @@ vi.mock("../sources", () => ({
 }));
 vi.mock("./download", () => ({ sleep: async () => {}, queueChapters: vi.fn() }));
 vi.mock("./covers", () => ({ refreshCover: vi.fn() }));
-vi.mock("./chaptersDb", () => ({ chapterPaths: async () => [], saveChapterList: vi.fn() }));
+vi.mock("../db/chaptersDb", () => ({ chapterPaths: async () => [], saveChapterList: vi.fn() }));
 
 const novels = ["slow", "slow", "quick", "quick"].map((source, i) => ({ id: i, name: `Novel ${i}`, source, path: `${i}`, status: "ongoing", list: "reading" }));
-vi.mock("./novelsDb", () => ({
+vi.mock("../db/novelsDb", () => ({
   novelsForUpdate: async () => novels,
   getNovel: async (id: number) => novels[id],
   moveIfFinished: vi.fn(),

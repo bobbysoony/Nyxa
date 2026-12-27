@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { markReadBefore, setChapterRead } from "../../library/chaptersDb";
-import { saveBookRead } from "../../library/booksDb";
-import { finishedChapters } from "../../library/finished";
-import type { NovelBook } from "../../library/novelBook";
+import { markReadBefore, setChapterRead } from "../../db/chaptersDb";
+import { saveBookRead } from "../../db/booksDb";
+import { finishedChapters } from "../../reading/finished";
+import type { NovelBook } from "../../reading/novelBook";
 
 // Which chapters of the open novel or EPUB are ticked as read.
 // A novel's ticks are chapter numbers, an EPUB's are places in its contents list

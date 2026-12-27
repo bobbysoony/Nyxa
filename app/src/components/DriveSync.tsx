@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import { timeAgo } from "../reading/timeleft";
 import { setSyncOn, syncIsOn, watchSyncStatus, type SyncStatus } from "../sync/sync";
-import { timeAgo } from "../library/timeleft";
 
 // Everything syncs by itself, so this shows how the last sync went, and lets you pause it
 function DriveSync() {

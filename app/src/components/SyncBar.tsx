@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
+import { timeAgo } from "../reading/timeleft";
 import {
   goThere, keepThemApart, mixLibraries, stayHere, syncIsOn, watchAccountQuestion, watchSync, watchSyncStatus,
   type AccountQuestion, type SyncStatus,
 } from "../sync/sync";
-import { timeAgo } from "../library/timeleft";
 import type { NovelPlace } from "../sync/places";
 
 type Question = { place: NovelPlace; device: string };

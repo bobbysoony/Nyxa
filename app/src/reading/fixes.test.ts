@@ -3,7 +3,7 @@ import { defaultSettings, type Settings } from "../settings";
 import { upgradeFixes } from "./fixes";
 
 // a pretend database with one novel, id 7
-vi.mock("./novelsDb", () => ({
+vi.mock("../db/novelsDb", () => ({
   getNovel: async (id: number) => (id === 7 ? { source: "site", path: "novel/abc" } : null),
 }));
 

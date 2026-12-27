@@ -1,7 +1,8 @@
-import { listNovelPlaces, saveNovel, takeNovelPlace } from "../library/novelsDb";
-import { takeTicks } from "../library/chaptersDb";
-import { listBookPlaces, takeBookPlace } from "../library/booksDb";
+import { load } from "@tauri-apps/plugin-store";
 import { sources } from "../sources";
+import { listNovelPlaces, saveNovel, takeNovelPlace } from "../db/novelsDb";
+import { takeTicks } from "../db/chaptersDb";
+import { listBookPlaces, takeBookPlace } from "../db/booksDb";
 import { downloadCover } from "../library/covers";
 import { loadSyncFile, saveSyncFile, type SyncFile } from "./drive";
 import { currentAccount, googleReady, restoreSignIn, SignInError, signOut } from "./google";
@@ -10,7 +11,6 @@ import { deviceName } from "./device";
 import { mergeBooks, type BookPlace } from "./book";
 import { joinMoved, notMoved, type Moved } from "./moved";
 import { syncReadingSettings } from "./settingsStore";
-import { load } from "@tauri-apps/plugin-store";
 
 // The Sync this device switch in the account menu. Off = you stay signed in, but nothing goes to or from Drive.
 // Your reading keeps its times while it's off, so turning it back on merges like after a day offline

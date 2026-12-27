@@ -2,26 +2,26 @@ import "./App.css";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { load } from "@tauri-apps/plugin-store";
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
-import Browse from "./screens/browse/Browse";
-import Library from "./screens/library/Library";
-import { type Settings, getTheme } from "./settings";
-import { Place, browse, goBack, goTo, library, notifications, reader, updates } from "./places";
-import Updates from "./screens/updates/Updates";
-import Notifications from "./components/Notifications";
-import Fps from "./components/Fps";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getTheme, type Settings } from "./settings";
+import { browse, goBack, goTo, library, notifications, reader, updates, type Place } from "./places";
+import { countBadges } from "./db/chaptersDb";
 import { checkForUpdates, type Check } from "./library/updates";
-import { countBadges } from "./library/chaptersDb";
-import DownloadBar from "./components/DownloadBar";
-import SyncBar from "./components/SyncBar";
-import AccountMenu from "./components/AccountMenu";
 import { retryFailed, startWaiting } from "./library/download";
 import { scheduleSync, syncNow } from "./sync/sync";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   editReadingSettings,
   getReadingSettings,
   watchReadingSettings,
 } from "./sync/settingsStore";
+import Browse from "./screens/browse/Browse";
+import Library from "./screens/library/Library";
+import Updates from "./screens/updates/Updates";
+import Notifications from "./components/Notifications";
+import Fps from "./components/Fps";
+import DownloadBar from "./components/DownloadBar";
+import SyncBar from "./components/SyncBar";
+import AccountMenu from "./components/AccountMenu";
 
 const Reader = lazy(() => import("./screens/reader/Reader"));
 

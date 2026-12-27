@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { cancelSignIn, currentAccount, googleReady, onPhone, signInWithGoogle, SignInError, signOut, restoreSignIn } from "../sync/google";
 import "./GoogleSignIn.css";
 

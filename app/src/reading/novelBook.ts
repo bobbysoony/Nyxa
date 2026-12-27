@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import { getNovel } from "./novelsDb";
-import { getChapters, type ChapterRow } from "./chaptersDb";
+import type { FoliateBook, FoliateSection } from "../foliate";
 import { escapeHtml } from "../sources/html";
 import { sources } from "../sources";
 import type { Source } from "../sources/types";
-import type { FoliateBook, FoliateSection } from "../foliate";
+import { getNovel } from "../db/novelsDb";
+import { getChapters, type ChapterRow } from "../db/chaptersDb";
 import { findParagraph } from "./position";
 import { cleanChapter } from "./clean";
 import { chapterCache } from "./chapterCache";

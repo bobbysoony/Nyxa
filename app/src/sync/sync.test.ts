@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { defaultSettings } from "../settings";
-import { listNovelPlaces } from "../library/novelsDb";
-import { listBookPlaces } from "../library/booksDb";
+import { listNovelPlaces } from "../db/novelsDb";
+import { listBookPlaces } from "../db/booksDb";
 import { loadSyncFile, saveSyncFile, type SyncFile } from "./drive";
 import { currentAccount, restoreSignIn, signOut } from "./google";
 import { keepThemApart, mixLibraries, setSyncOn, syncNow, watchAccountQuestion, watchSyncStatus } from "./sync";
@@ -15,9 +15,9 @@ vi.mock("./google", () => ({
   SignInError: class extends Error {},
 }));
 vi.mock("./device", () => ({ deviceName: async () => "PC" }));
-vi.mock("../library/novelsDb", () => ({ listNovelPlaces: vi.fn(async () => []), takeNovelPlace: vi.fn() }));
-vi.mock("../library/chaptersDb", () => ({ takeTicks: vi.fn() }));
-vi.mock("../library/booksDb", () => ({ listBookPlaces: vi.fn(async () => []), takeBookPlace: vi.fn() }));
+vi.mock("../db/novelsDb", () => ({ listNovelPlaces: vi.fn(async () => []), takeNovelPlace: vi.fn() }));
+vi.mock("../db/chaptersDb", () => ({ takeTicks: vi.fn() }));
+vi.mock("../db/booksDb", () => ({ listBookPlaces: vi.fn(async () => []), takeBookPlace: vi.fn() }));
 // a pretend nyxa.json, emptied before each test
 const saved = new Map<string, unknown>();
 vi.mock("@tauri-apps/plugin-store", () => ({

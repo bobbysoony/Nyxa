@@ -1,7 +1,7 @@
 import { load } from "@tauri-apps/plugin-store";
 import { defaultSettings, type Settings } from "../settings";
+import { upgradeFixes } from "../reading/fixes";
 import type { SyncFile } from "./drive";
-import { upgradeFixes } from "../library/fixes";
 import {
   defaultSelection,
   legacyTimes,

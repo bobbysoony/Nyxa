@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listNovels, saveNovelList, setBackFromHiatus, type LibraryRow } from "../library/novelsDb";
+import { listNovels, saveNovelList, setBackFromHiatus, type LibraryRow } from "../db/novelsDb";
 import type { List } from "../library/lists";
 import "./Notifications.css";
 

@@ -1,6 +1,6 @@
 import { fetch } from "@tauri-apps/plugin-http";
+import type { Settings } from "../settings";
 import { accessToken, currentAccount, SignInError, type GoogleAccount } from "./google";
-import { Settings } from "../settings";
 import type { NovelPlace } from "./places";
 import { describeSync } from "./summary";
 import type { BookPlace } from "./book";

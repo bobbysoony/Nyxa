@@ -1,10 +1,10 @@
 import type { SourceNovel } from "../sources/types";
-import { saveChapterList, takeTicks } from "./chaptersDb";
-import { getDb } from "./db";
-import { toList, type List } from "./lists";
-import { shouldComplete, shouldPause, toStatus, type Status } from "./status";
+import { toList, type List } from "../library/lists";
+import { shouldComplete, shouldPause, toStatus, type Status } from "../library/status";
 import { further, keyOf, type NovelPlace } from "../sync/places";
 import { joinTicks, toRanges } from "../sync/ticks";
+import { saveChapterList, takeTicks } from "./chaptersDb";
+import { getDb } from "./db";
 
 export type NovelRow = {
   id: number;

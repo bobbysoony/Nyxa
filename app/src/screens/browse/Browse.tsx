@@ -1,17 +1,17 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { sources } from "../../sources";
 import type { NovelItem, SourceNovel } from "../../sources/types";
+import { listNovels, moveNovel, saveAutoDownload, saveNovel, saveNovelList, type LibraryRow } from "../../db/novelsDb";
+import { getChapters, setReadUpTo, setAllRead } from "../../db/chaptersDb";
 import { queueChapters } from "../../library/download";
-import { listNovels, moveNovel, saveAutoDownload, saveNovel, saveNovelList, type LibraryRow } from "../../library/novelsDb";
-import { getChapters, setReadUpTo, setAllRead } from "../../library/chaptersDb";
-import Confirm from "../../components/Confirm";
-import { rememberMove, sameName } from "../../sync/moved";
-import { scheduleSync } from "../../sync/sync";
-import ReadChapters, { type ReadChoice } from "./ReadChapters";
 import { lists, toList, type List } from "../../library/lists";
 import { statusLabel, toStatus } from "../../library/status";
-import Dropdown from "../../components/Dropdown";
 import { downloadCover } from "../../library/covers";
+import { rememberMove, sameName } from "../../sync/moved";
+import { scheduleSync } from "../../sync/sync";
+import Confirm from "../../components/Confirm";
+import Dropdown from "../../components/Dropdown";
+import ReadChapters, { type ReadChoice } from "./ReadChapters";
 import AutoDownload from "./AutoDownload";
 import "./Browse.css";
 

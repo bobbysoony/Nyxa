@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { getNovel, saveNovelPosition } from "../../library/novelsDb";
-import { clearUpdates, listUpdates, type UpdateRow } from "../../library/chaptersDb";
+import { getNovel, saveNovelPosition } from "../../db/novelsDb";
+import { clearUpdates, listUpdates, type UpdateRow } from "../../db/chaptersDb";
 import type { Check } from "../../library/updates";
 import Confirm from "../../components/Confirm";
 import "./Updates.css";

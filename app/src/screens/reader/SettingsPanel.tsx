@@ -1,7 +1,7 @@
-import { resetLook, Settings, themes } from "../../settings";
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { resetLook, themes, type Settings } from "../../settings";
 import Dropdown from "../../components/Dropdown";
 import Slider from "../../components/Slider";
 import Toggle from "../../components/Toggle";

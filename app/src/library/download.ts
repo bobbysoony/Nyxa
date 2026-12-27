@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type ChapterRow } from "./chaptersDb";
-import { getDb } from "./db";
-import { failReason, makePool, withRetry, type Pool } from "./pool";
 import { sources } from "../sources";
 import type { Source } from "../sources/types";
+import { type ChapterRow } from "../db/chaptersDb";
+import { getDb } from "../db/db";
+import { failReason, makePool, withRetry, type Pool } from "./pool";
 
 // Wait for `ms` milliseconds. `await sleep(1000)` pauses for one second.
 export function sleep(ms: number) {

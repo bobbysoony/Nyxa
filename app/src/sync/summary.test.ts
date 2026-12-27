@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { describeSync } from "./summary";
 import { defaultSettings } from "../settings";
+import { describeSync } from "./summary";
 import type { NovelPlace } from "./places";
 
 const novel = (name: string, changedAt: number, extra: Partial<NovelPlace> = {}): NovelPlace => ({

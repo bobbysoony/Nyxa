@@ -1,8 +1,8 @@
 import type { ChapterItem } from "../sources/types";
-import { getDb } from "./db";
-import { moveIfFinished } from "./novelsDb";
 import type { NovelPlace } from "../sync/places";
 import { fromRanges } from "../sync/ticks";
+import { getDb } from "./db";
+import { moveIfFinished } from "./novelsDb";
 
 export type ChapterRow = {
   id: number;

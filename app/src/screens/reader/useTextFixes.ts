@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Settings } from "../../settings";
-import { applySwaps, hideMyFilters } from "../../library/clean";
+import { applySwaps, hideMyFilters } from "../../reading/clean";
 
 // Your swapped words and hidden lines: making one from the words you selected, and putting them on the page
 export function useTextFixes(settings: Settings, onSettingsChange: (settings: Settings) => void) {

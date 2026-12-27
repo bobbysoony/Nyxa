@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { chapterName, hasTitleAlready } from "./chapterName";
 import type { FoliateBook } from "../foliate";
+import { chapterName, hasTitleAlready } from "./chapterName";
 
 const book: FoliateBook = {
   toc: [

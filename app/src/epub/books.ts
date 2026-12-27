@@ -1,10 +1,10 @@
 import { BaseDirectory, exists, mkdir, readDir, readFile, remove, writeFile } from "@tauri-apps/plugin-fs";
 import { load } from "@tauri-apps/plugin-store";
 import type { FoliateBook } from "../foliate";
+import { getBook, getBookByKey, listBooks, saveBook, saveBookChapters, saveBookPosition, saveBookRead } from "../db/booksDb";
+import { saveCover } from "../library/covers";
 import { getTitle } from "./getTitle";
 import { bookKey, fingerprint, type Bytes } from "./bookKey";
-import { saveCover } from "./covers";
-import { getBook, getBookByKey, listBooks, saveBook, saveBookChapters, saveBookPosition, saveBookRead } from "./booksDb";
 
 const appData = { baseDir: BaseDirectory.AppData };
 
