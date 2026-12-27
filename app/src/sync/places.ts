@@ -43,6 +43,8 @@ export function mergePlaces(mine: NovelPlace[], theirs: NovelPlace[], keepMine =
   let changed = false;
   for (let place of mine) {
     let other = file.get(keyOf(place));
+    // Drive's place is this device's own older one: you just scrolled back, so newest wins
+    const fromHere = other?.device !== undefined && other.device === place.device;
     // A clash: both devices moved this novel since this one last synced (one was offline, or sync was off).
     // Newest wins could throw away the place that's further along, so the ticks from both are kept,
     // and the further place is never dropped without asking
@@ -65,7 +67,7 @@ export function mergePlaces(mine: NovelPlace[], theirs: NovelPlace[], keepMine =
       }
     }
     if (other && other.changedAt > place.changedAt) take.push(other);
-    else if (other && other.changedAt < place.changedAt && further(other, place) && !keepMine.has(keyOf(place))) {
+    else if (other && !fromHere && other.changedAt < place.changedAt && further(other, place) && !keepMine.has(keyOf(place))) {
       if (place.changedAt - other.changedAt < SWITCH_GAP) take.push(other);
       else ahead.push(other);
     } else if (other?.changedAt !== place.changedAt) {

@@ -41,6 +41,17 @@ describe("mergePlaces", () => {
     expect(ahead).toEqual([]);
   });
 
+  it("scrolling back on the same device isn't switching devices, so you stay where you scrolled to", () => {
+    const pc = "your computer (PC)";
+    const mine = { ...place("a", 10, 50 * SECOND), device: pc };
+    const { take, ahead, file } = mergePlaces([mine], [{ ...place("a", 15, 0), device: pc }]);
+    expect(take).toEqual([]);
+    expect(ahead).toEqual([]);
+    expect(file.map((p) => p.chapter)).toEqual([10]);
+    // a different device still wins like before
+    expect(mergePlaces([mine], [{ ...place("a", 15, 0), device: "your phone" }]).take).toHaveLength(1);
+  });
+
   it("further in the same chapter counts too", () => {
     const mine = { ...place("a", 10, 3 * HOUR), paragraph: 2 };
     const theirs = { ...place("a", 10, 0), paragraph: 40 };

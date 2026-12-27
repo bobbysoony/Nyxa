@@ -245,9 +245,21 @@ export async function moveNovel(novelId: number, source: string, novel: SourceNo
   // chapters this site doesn't have would never load, but one you downloaded still opens
   await db.execute("DELETE FROM chapters WHERE novel_id = $1 AND number > $2 AND downloaded = 0", [novelId, chapters.length]);
   if (copy) {
+    const [there] = await db.select<{ id: number }[]>("SELECT id FROM novels WHERE source = $1 AND path = $2", [source, novel.path]);
+    // The ones only that copy has downloaded come along as they are, their saved text goes by the chapter's id
+    await db.execute(
+      `DELETE FROM chapters WHERE novel_id = $1 AND downloaded = 0
+       AND number IN (SELECT number FROM chapters WHERE novel_id = $2 AND downloaded = 1)`,
+      [novelId, there.id],
+    );
+    await db.execute(
+      `UPDATE chapters SET novel_id = $1 WHERE novel_id = $2 AND downloaded = 1
+       AND number NOT IN (SELECT number FROM chapters WHERE novel_id = $1)`,
+      [novelId, there.id],
+    );
     // the chapters first, they point at the novel
-    await db.execute("DELETE FROM chapters WHERE novel_id = (SELECT id FROM novels WHERE source = $1 AND path = $2)", [source, novel.path]);
-    await db.execute("DELETE FROM novels WHERE source = $1 AND path = $2", [source, novel.path]);
+    await db.execute("DELETE FROM chapters WHERE novel_id = $1", [there.id]);
+    await db.execute("DELETE FROM novels WHERE id = $1", [there.id]);
   }
   await db.execute("UPDATE novels SET source = $1, path = $2 WHERE id = $3", [source, novel.path, novelId]);
 
